@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Form, InputNumber, Modal } from "antd";
+import { Form, InputNumber, Modal, Space } from "antd";
 import { ErrorState, SkeletonRows } from "@/components/common/feedback";
 import { useMetricsConfig, useSaveMetricsConfig } from "../hooks/use-health-actions";
 import type { MetricsConfig } from "@/types/health";
@@ -62,7 +62,10 @@ export function ThresholdsDialog({ open, onClose }: { open: boolean; onClose: ()
               name={f.name}
               render={({ field, fieldState }) => (
                 <Form.Item label={f.label} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
-                  <InputNumber {...field} value={field.value ?? null} onChange={(v) => field.onChange(v)} min={0} addonAfter={f.unit} style={{ width: "100%" }} />
+                  <Space.Compact style={{ width: "100%" }}>
+                    <InputNumber {...field} value={field.value ?? null} onChange={(v) => field.onChange(v)} min={0} style={{ flex: 1 }} />
+                    {f.unit ? <Space.Addon>{f.unit}</Space.Addon> : null}
+                  </Space.Compact>
                 </Form.Item>
               )}
             />

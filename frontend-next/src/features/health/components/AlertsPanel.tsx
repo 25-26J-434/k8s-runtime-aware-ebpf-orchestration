@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Flex, List, Segmented, Tabs, Typography } from "antd";
+import { Flex, Segmented, Tabs, theme, Typography } from "antd";
 import { formatDistanceToNowStrict } from "date-fns";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/common/feedback";
 import { StatusText } from "@/components/common/StatusText";
@@ -20,15 +20,25 @@ function describe(a: HealthAlert) {
 }
 
 export function AlertsPanel() {
+  const { token } = theme.useToken();
   const { data, isLoading, error, refetch } = useHealthAlerts();
   const [view, setView] = useState<View>("active");
   const [severity, setSeverity] = useState<Filter>("all");
 
   const list = useMemo(() => {
     const source = view === "active" ? (data?.active ?? []) : (data?.history ?? []);
-    return source
+    const sorted = source
       .filter((a) => severity === "all" || a.severity === severity)
       .sort((a, b) => +new Date(b.timestamp) - +new Date(a.timestamp));
+    // An alert id repeats in history (the same alert fires and resolves many times),
+    // so number repeats of the same id + timestamp to keep every key unique and stable.
+    const seen = new Map<string, number>();
+    return sorted.map((alert) => {
+      const base = `${alert.id ?? alert.message}|${alert.timestamp}|${alert.state ?? ""}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      return { alert, key: `${base}#${n}` };
+    });
   }, [data, view, severity]);
 
   return (
@@ -54,20 +64,15 @@ export function AlertsPanel() {
         ) : list.length === 0 ? (
           <EmptyState title={view === "active" ? "No active alerts" : "No alert history"} />
         ) : (
-          <List
-            size="small"
-            style={{ maxHeight: 420, overflowY: "auto" }}
-            dataSource={list}
-            renderItem={(a) => (
-              <List.Item>
-                <div style={{ minWidth: 0 }}>
-                  <StatusText tone={severityTone[a.severity]} label={a.severity} />
-                  <div>{a.message}</div>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>{describe(a)}</Typography.Text>
-                </div>
-              </List.Item>
-            )}
-          />
+          <ul style={{ maxHeight: 420, overflowY: "auto", margin: 0, padding: 0, listStyle: "none" }}>
+            {list.map(({ alert: a, key }) => (
+              <li key={key} style={{ padding: "8px 0", borderBottom: `1px solid ${token.colorSplit}`, minWidth: 0 }}>
+                <StatusText tone={severityTone[a.severity]} label={a.severity} />
+                <div>{a.message}</div>
+                <Typography.Text type="secondary" style={{ fontSize: 13 }}>{describe(a)}</Typography.Text>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </>

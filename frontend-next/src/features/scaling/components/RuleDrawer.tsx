@@ -52,7 +52,7 @@ interface Props {
 
 export function RuleDrawer({ open, rule, node, onClose, onTargetChange }: Props) {
   const { create, update } = useRuleMutations();
-  const { control, handleSubmit, reset, setValue } = useForm<FormValues>({ resolver: zodResolver(schema) as never, defaultValues: DEFAULTS });
+  const { control, handleSubmit, reset, setValue, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(schema) as never, defaultValues: DEFAULTS });
 
   const namespace = useWatch({ control, name: "namespace" });
   const deployment = useWatch({ control, name: "deployment" });
@@ -144,19 +144,20 @@ export function RuleDrawer({ open, rule, node, onClose, onTargetChange }: Props)
             </Form.Item>
           )}
         />
-        <Space.Compact style={{ width: "100%", marginBottom: 24 }}>
-          <Controller control={control} name="operator" render={({ field }) => <Select {...field} style={{ width: 120 }} options={[{ value: ">", label: "greater than" }, { value: "<", label: "less than" }]} />} />
-          <Controller
-            control={control}
-            name="threshold"
-            render={({ field, fieldState }) => (
-              <div style={{ flex: 1 }}>
-                <InputNumber {...field} min={0} style={{ width: "100%" }} addonAfter={unit} status={fieldState.error ? "error" : undefined} />
-                {fieldState.error && <Typography.Text type="danger" style={{ fontSize: 13 }}>{fieldState.error.message}</Typography.Text>}
-              </div>
-            )}
-          />
-        </Space.Compact>
+        <div style={{ marginBottom: 24 }}>
+          <Space.Compact style={{ width: "100%" }}>
+            <Controller control={control} name="operator" render={({ field }) => <Select {...field} style={{ width: 120 }} options={[{ value: ">", label: "greater than" }, { value: "<", label: "less than" }]} />} />
+            <Controller
+              control={control}
+              name="threshold"
+              render={({ field, fieldState }) => (
+                <InputNumber {...field} min={0} style={{ flex: 1 }} status={fieldState.error ? "error" : undefined} />
+              )}
+            />
+            {unit ? <Space.Addon>{unit}</Space.Addon> : null}
+          </Space.Compact>
+          {errors.threshold && <Typography.Text type="danger" style={{ fontSize: 13 }}>{errors.threshold.message}</Typography.Text>}
+        </div>
         <Controller
           control={control}
           name="action"

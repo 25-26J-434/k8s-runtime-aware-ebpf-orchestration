@@ -24,7 +24,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, destruct
       onCancel={onClose}
       width={420}
       centered
-      maskClosable={!loading}
+      mask={{ closable: !loading }}
     >
       {description}
     </Modal>

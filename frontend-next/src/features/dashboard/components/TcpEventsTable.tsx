@@ -16,11 +16,20 @@ const columns: TableColumnsType<TcpEvent> = [
 ];
 
 export function TcpEventsTable({ events }: { events: TcpEvent[] }) {
-  const rows = [...events].reverse();
+  // Timestamps are per-second, so the same connection can log several events in one second.
+  // Number repeats (oldest first) so every row key is unique and stays stable as new events arrive.
+  const seen = new Map<string, number>();
+  const keyed = events.map((e) => {
+    const base = `${e.timestamp}-${e.source_ip}:${e.source_port}-${e.dest_ip}:${e.dest_port}-${e.event_type}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return { ...e, _key: `${base}#${n}` };
+  });
+  const rows = keyed.reverse();
   return (
     <Table
       size="middle"
-      rowKey={(e) => `${e.timestamp}-${e.source_port}-${e.dest_port}-${e.event_type}`}
+      rowKey="_key"
       columns={columns}
       dataSource={rows}
       pagination={{ pageSize: 8, hideOnSinglePage: true, showSizeChanger: false }}

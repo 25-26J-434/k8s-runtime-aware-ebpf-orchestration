@@ -52,5 +52,14 @@ export async function apiRequest<T = unknown>(path: string, opts: Options = {}):
   if (opts.text) return (await res.text()) as T;
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch (err) {
+    // Some daemon write endpoints (comm/broadcast, unicast, multicast) acknowledge with a bare "OK".
+    // Accept that for non-GET calls; GETs and JSON-typed bodies stay strict.
+    const isJson = (res.headers.get("content-type") ?? "").includes("json");
+    if (opts.method && opts.method !== "GET" && !isJson) return text as T;
+    throw err;
+  }
 }
