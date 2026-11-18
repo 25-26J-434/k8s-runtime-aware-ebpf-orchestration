@@ -370,6 +370,86 @@ export function useMetrics(_refreshInterval = 3000, selectedNodeKey?: string | n
     return { metrics, loading, error, availableNodes, totalPodsAcrossAllNodes };
 }
 
+/**
+ * Raw per-node metrics for every node in the cluster, keyed by the daemon's node key.
+ * Shares the cluster metrics socket with useMetrics so no extra connection is opened.
+ */
+export function useClusterMetrics(): Record<string, UnifiedMetricsResponse> {
+    const [nodes, setNodes] = useState<Record<string, UnifiedMetricsResponse>>({});
+    const nodesRef = useRef<Record<string, UnifiedMetricsResponse>>({});
+    const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        const handler = (message: any) => {
+            if (!message || typeof message !== 'object') return;
+            if (message.type === 'snapshot' && message.nodes && typeof message.nodes === 'object') {
+                nodesRef.current = { ...(message.nodes as Record<string, UnifiedMetricsResponse>) };
+                setNodes(nodesRef.current);
+            } else if (message.type === 'node_update' && message.node != null && message.metrics) {
+                nodesRef.current = { ...nodesRef.current, [message.node]: message.metrics as UnifiedMetricsResponse };
+                setNodes(nodesRef.current);
+            }
+        };
+        clusterMetricsWebSocketSingleton.messageHandlers.add(handler);
+
+        const safeClose = () => {
+            if (clusterMetricsWebSocketSingleton.ws) {
+                try { clusterMetricsWebSocketSingleton.ws.close(); } catch (_) { /* already closed */ }
+                clusterMetricsWebSocketSingleton.ws = null;
+            }
+        };
+        const scheduleReconnect = () => {
+            if (reconnectTimerRef.current !== null) return;
+            reconnectTimerRef.current = setTimeout(() => {
+                reconnectTimerRef.current = null;
+                connect();
+            }, 5000);
+        };
+        const connect = () => {
+            if (typeof window === 'undefined') return;
+            const existing = clusterMetricsWebSocketSingleton.ws;
+            if (existing && (existing.readyState === WebSocket.CONNECTING || existing.readyState === WebSocket.OPEN)) return;
+            if (clusterMetricsWebSocketSingleton.isConnecting) return;
+            clusterMetricsWebSocketSingleton.isConnecting = true;
+            try {
+                const ws = new WebSocket(getBackendWsUrl('/api/metrics/ws'));
+                clusterMetricsWebSocketSingleton.ws = ws;
+                ws.onopen = () => { clusterMetricsWebSocketSingleton.isConnecting = false; };
+                ws.onerror = () => { clusterMetricsWebSocketSingleton.isConnecting = false; safeClose(); };
+                ws.onclose = () => {
+                    clusterMetricsWebSocketSingleton.ws = null;
+                    clusterMetricsWebSocketSingleton.isConnecting = false;
+                    scheduleReconnect();
+                };
+                ws.onmessage = (e: MessageEvent) => {
+                    try {
+                        if (!e.data?.trim()) return;
+                        const payload = JSON.parse(e.data);
+                        clusterMetricsWebSocketSingleton.messageHandlers.forEach((h) => {
+                            try { h(payload); } catch (_) { /* handler error must not break others */ }
+                        });
+                    } catch (_) { /* ignore malformed frame */ }
+                };
+            } catch (_) {
+                clusterMetricsWebSocketSingleton.isConnecting = false;
+                scheduleReconnect();
+            }
+        };
+        connect();
+
+        return () => {
+            clusterMetricsWebSocketSingleton.messageHandlers.delete(handler);
+            if (clusterMetricsWebSocketSingleton.messageHandlers.size === 0) safeClose();
+            if (reconnectTimerRef.current !== null) {
+                clearTimeout(reconnectTimerRef.current);
+                reconnectTimerRef.current = null;
+            }
+        };
+    }, []);
+
+    return nodes;
+}
+
 export function useUnifiedMetricsFromWebSocket(selectedNodeKey?: string | null) {
     const [unifiedMetrics, setUnifiedMetrics] = useState<UnifiedMetricsResponse | null>(null);
     const [loading, setLoading] = useState(true);

@@ -3,6 +3,8 @@ export const endpoints = {
   metrics: "metrics",
   metricsConfig: "metrics-config",
   topology: "cluster/topology",
+  services: "cluster/services",
+  dnatEntries: "dnat/entries",
   nodeHealth: "cluster/node-health",
   healthAlerts: "cluster/health-alerts",
   podAction: "pod/action",

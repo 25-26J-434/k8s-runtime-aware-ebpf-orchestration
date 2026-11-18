@@ -2,7 +2,6 @@ import { Link, useLocation } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
 import {
   FiGitMerge,
-  FiGrid,
   FiClock,
   FiGlobe,
   FiChevronLeft,
@@ -16,9 +15,7 @@ import {
   FiPackage,
   FiDownload,
   FiSettings,
-  FiRefreshCw,
   FiTrendingUp,
-  FiHeart,
   FiLayers,
   FiBell,
   FiShuffle,

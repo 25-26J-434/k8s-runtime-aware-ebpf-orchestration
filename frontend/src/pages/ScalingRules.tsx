@@ -136,7 +136,7 @@ export function ScalingRules() {
         });
         const sorter = (a: ScalingRule, b: ScalingRule) => {
             if (sortBy === 'metric') return a.metric.localeCompare(b.metric);
-            if (sortBy === 'action') return a.action.localeCompare(b.action);
+            if (sortBy === 'action') return (a.action ?? '').localeCompare(b.action ?? '');
             const aTarget = `${a.namespace}/${a.deployment}`;
             const bTarget = `${b.namespace}/${b.deployment}`;
             return aTarget.localeCompare(bTarget);

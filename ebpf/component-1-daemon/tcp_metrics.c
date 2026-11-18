@@ -77,7 +77,7 @@ static __always_inline void submit_event(__u32 pid, struct sock *sk, __u8 event_
     
     __u32 saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
     __u32 daddr = BPF_CORE_READ(sk, __sk_common.skc_daddr);
-    __u16 sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+    __u16 sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
     __u16 dport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_dport));
     
     e->pid = pid;
@@ -110,7 +110,7 @@ int BPF_KPROBE(tcp_set_state_probe, struct sock *sk, int state)
         new_conn.pid = pid;
         new_conn.saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
         new_conn.daddr = BPF_CORE_READ(sk, __sk_common.skc_daddr);
-        new_conn.sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+        new_conn.sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
         new_conn.dport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_dport));
         new_conn.state = (__u8)state;
         new_conn.last_update_ns = bpf_ktime_get_ns();
@@ -164,7 +164,7 @@ int BPF_KPROBE(tcp_rtt_estimator_probe, struct sock *sk, __u32 mrtt_us)
         new_conn.pid = pid;
         new_conn.saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
         new_conn.daddr = BPF_CORE_READ(sk, __sk_common.skc_daddr);
-        new_conn.sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+        new_conn.sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
         new_conn.dport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_dport));
         new_conn.state = TCP_ESTABLISHED;
         new_conn.srtt_us = mrtt_us;
@@ -279,7 +279,7 @@ int BPF_KPROBE(tcp_v4_connect_start_probe, struct sock *sk, struct sockaddr *uad
     conn.pid = pid;
     conn.saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
     conn.daddr = BPF_CORE_READ(sk, __sk_common.skc_daddr);
-    conn.sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+    conn.sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
     conn.dport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_dport));
     conn.state = TCP_SYN_SENT;
     conn.last_update_ns = ts;

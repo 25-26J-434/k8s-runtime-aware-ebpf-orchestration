@@ -7,6 +7,8 @@ import type {
     RedirectionEventPayload,
     CommStats,
     CommLogEntry,
+    ConnectionTopologyResponse,
+    DNATDumpResponse,
 } from '../types/api';
 import type { ScalingRule, LatestMetric, DeploymentInfo, ScalingPlacementResponse } from '../types/scaling';
 
@@ -255,7 +257,7 @@ export const api = {
         return response.json();
     },
 
-    async getConnectionTopology(filter: string = 'established'): Promise<any> {
+    async getConnectionTopology(filter: 'established' | 'pod-to-pod' | 'all' = 'established'): Promise<ConnectionTopologyResponse> {
         const response = await fetch(`${API_BASE}/api/connections/topology?filter=${filter}`, {
             method: 'GET',
             headers: {
@@ -269,6 +271,24 @@ export const api = {
         return response.json();
     },
     
+    /** eBPF DNAT redirect table on the daemon the UI is talking to. 503 when the map is not loaded. */
+    async getDNATEntries(): Promise<DNATDumpResponse> {
+        const response = await fetch(`${API_BASE}/api/dnat/entries`, { cache: 'no-cache' });
+        if (!response.ok) {
+            throw new Error(`Failed to fetch DNAT entries: ${response.status} ${response.statusText}`);
+        }
+        return response.json();
+    },
+
+    async getPodLogs(namespace: string, podName: string, lines = 100): Promise<{ success: boolean; logs?: string; error?: string }> {
+        const params = new URLSearchParams({ namespace, pod: podName, lines: String(lines) });
+        const response = await fetch(`${API_BASE}/api/pod/logs?${params.toString()}`, { cache: 'no-cache' });
+        if (!response.ok) {
+            throw new Error(`Failed to fetch pod logs: ${response.status} ${response.statusText}`);
+        }
+        return response.json();
+    },
+
     async getPodConnections(namespace: string, podName: string): Promise<any> {
         const response = await fetch(`${API_BASE}/api/connections/pod?namespace=${namespace}&pod=${podName}`, {
             method: 'GET',

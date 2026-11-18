@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useMetrics } from '../hooks/useMetrics';
 import { useClusterInfo } from '../hooks/useClusterInfo';
 import { usePodDetails } from '../hooks/usePodDetails';
@@ -8,22 +8,19 @@ import { SystemResourcesChart } from '../components/SystemResourcesChart';
 import { TCPIssuesChart } from '../components/TCPIssuesChart';
 import { SystemHealth } from '../components/SystemHealth';
 import { TopPerformers } from '../components/TopPerformers';
-import { NetworkStats } from '../components/NetworkStats';
 import { CPUSchedulingMetrics } from '../components/CPUSchedulingMetrics';
 import DiskIOMetrics from '../components/DiskIOMetrics';
-import { api } from '../services/api';
-import { 
-    FiBarChart2, 
-    FiActivity, 
-    FiZap, 
-    FiGlobe, 
-    FiServer, 
-    FiRadio, 
-    FiPackage, 
-    FiCpu, 
-    FiDownload, 
-    FiSettings, 
-    FiRefreshCw,
+import {
+    FiBarChart2,
+    FiActivity,
+    FiZap,
+    FiGlobe,
+    FiServer,
+    FiRadio,
+    FiPackage,
+    FiCpu,
+    FiDownload,
+    FiSettings,
     FiClock
 } from 'react-icons/fi';
 import '../App.css';
@@ -31,9 +28,9 @@ import '../styles/clean-pods.css';
 
 export function Dashboard() {
     const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
-    const { metrics, loading, error, availableNodes, totalPodsAcrossAllNodes } = useMetrics(5000, selectedNodeKey);
-    const clusterInfo = useClusterInfo(10000); // Increased from 5000ms to 10000ms
-    const { data: podDetails, loading: podDetailsLoading } = usePodDetails(10000); // Increased from 5000ms to 10000ms
+    const { metrics, loading, error, availableNodes } = useMetrics(5000, selectedNodeKey);
+    useClusterInfo(10000); // Keeps the topology socket warm for the header; values are not rendered here.
+    const { data: podDetails } = usePodDetails(10000); // Increased from 5000ms to 10000ms
     const [activeSection, setActiveSection] = useState<string>('health');
     const sectionRefs = useRef<{ [key: string]: HTMLElement | null }>({});
     const [schedMetrics, setSchedMetrics] = useState<any>(null);
@@ -1325,8 +1322,7 @@ export function Dashboard() {
                                 const dnsStats = podData.dns_latency;
                                 const tcpStats = podData.tcp_metrics;
                                 const podDiskIO = diskIOPodMetrics[podKey];
-                                const [namespace, podName] = podKey.split('/');
-                                
+
                                 const dnsAvgLatencyUs = dnsStats?.avg_latency_us || 0;
                                 const dnsMinLatencyUs = dnsStats?.min_latency_us || 0;
                                 const dnsMaxLatencyUs = dnsStats?.max_latency_us || 0;
@@ -1945,9 +1941,6 @@ export function Dashboard() {
                                                             const containerTcp = mergedContainerData.tcp_metrics;
                                                             const containerDiskIO = mergedContainerData.disk_io || diskIOContainerMetrics[containerKey];
                                                             const containerSched = containerSchedMetrics[containerKey];
-                                                            const hasMetrics = (containerDns && containerDns.total_events > 0) || 
-                                                                              (containerTcp && containerTcp.total_events > 0) ||
-                                                                              (containerDiskIO && containerDiskIO.total_io_operations > 0);
 
                                                             return (
                                                                 <div key={containerName} className="enhanced-container-card">

@@ -168,6 +168,8 @@ export interface PodMetrics {
         max_rtt_us: number;
         min_rtt_us: number;
     };
+    disk_io?: DiskIOMetrics;
+    sched_latency?: Record<string, any>;
 }
 
 export interface ContainerDNSMetrics {
@@ -255,7 +257,11 @@ export interface PodStats {
 
 export interface Node {
     name: string;
+    ip?: string;
     status: string;
+    role?: string;
+    kernel_version?: string;
+    os_image?: string;
     pods: Pod[];
 }
 
@@ -263,12 +269,16 @@ export interface Pod {
     name: string;
     namespace: string;
     ip: string;
-    node: string;
+    node?: string;
     status: string;
+    service?: string;
+    labels?: Record<string, string>;
 }
 
 export interface ClusterTopology {
     nodes: Node[];
+    /** Always empty from /api/cluster/topology; services come from /api/cluster/services. */
+    services?: Service[];
 }
 
 export interface Service {
@@ -276,7 +286,47 @@ export interface Service {
     namespace: string;
     type: string;
     cluster_ip: string;
-    ports: string[];
+    ports?: string[];
+    /** Backend pods matched by the service selector. */
+    pods?: Pod[];
+}
+
+/** One TCP flow observed by the daemon's eBPF connection tracker. */
+export interface TrackedConnection {
+    source_ip: string;
+    source_port: number;
+    /** namespace/pod-name, empty when the IP is not a pod on this node. */
+    source_pod: string;
+    dest_ip: string;
+    dest_port: number;
+    dest_pod: string;
+    state: string;
+    last_srtt_us: number;
+    last_min_rtt_us: number;
+    cwnd: number;
+    event_count: number;
+    first_seen: string;
+    last_seen: string;
+    is_established: boolean;
+}
+
+export interface ConnectionTopologyResponse {
+    timestamp: string;
+    connections: TrackedConnection[];
+    stats: Record<string, number>;
+}
+
+/** An eBPF DNAT redirect installed by the routing component. */
+export interface DNATEntry {
+    service_ip: string;
+    service_port: number;
+    target_ip: string;
+    target_port: number;
+}
+
+export interface DNATDumpResponse {
+    node: string;
+    entries: DNATEntry[];
 }
 
 export interface RedirectRulePayload {

@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { api } from '../services/api';
 import { FiSettings, FiInfo } from 'react-icons/fi';
 import type { MetricsResponse } from '../types/api';
 import './SystemHealth.css';

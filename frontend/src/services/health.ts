@@ -1,4 +1,4 @@
-import { ClusterHealthResponse, HealthAlert, HealthStats, NodeHealthUpdate } from '../types/health';
+import { ClusterHealthResponse, HealthAlert, HealthStats } from '../types/health';
 import { API_BASE, getBackendWsUrl } from './api';
 
 class HealthService {

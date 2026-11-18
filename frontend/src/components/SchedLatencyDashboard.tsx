@@ -48,13 +48,26 @@ export function SchedLatencyDashboard() {
     const [autoRefresh, setAutoRefresh] = useState(true);
     const [sortField, setSortField] = useState<'avg' | 'max' | 'starvation'>('avg');
 
-    // Remove API polling - metrics received via props from parent
-    useEffect(() => {
-        setLoading(false);
-    }, []);
+    const fetchData = async () => {
+        try {
+            const data = await api.getSchedLatencyMetrics(50);
+            setNodeMetrics(data?.node_metrics ?? null);
+            setPodMetrics(data?.pod_metrics ?? {});
+            setRecentRecords(data?.recent_records ?? []);
+            setError(null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load scheduling latency metrics');
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        // Auto-refresh removed - WebSocket provides real-time data
+        fetchData();
+        if (!autoRefresh) return;
+        const timer = window.setInterval(fetchData, 5000);
+        return () => window.clearInterval(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [autoRefresh]);
 
     const formatLatency = (us: number | undefined): string => {

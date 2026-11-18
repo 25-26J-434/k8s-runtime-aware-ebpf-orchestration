@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import { useRef } from 'react';
 
 // Types for nodes and links (should match Federation.tsx)
 export interface ClusterNode {
@@ -73,7 +73,7 @@ export function FederationTopology({ nodes, links }: FederationTopologyProps) {
           </marker>
         </defs>
         {/* Draw nodes */}
-        {nodePositions.map((node, i) => (
+        {nodePositions.map((node) => (
           <g key={node.ip}>
             <circle
               cx={node.x}

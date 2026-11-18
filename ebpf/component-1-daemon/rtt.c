@@ -59,7 +59,7 @@ int BPF_KPROBE(tcp_v4_connect_probe, struct sock *sk, struct sockaddr *uaddr, in
     
     // Source address/port may still be unset, but try to read them
     __u32 saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
-    __u16 sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+    __u16 sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
     
     // Create connection key - use socket pointer as primary key for uniqueness
     // Fallback to 5-tuple if socket pointer approach fails
@@ -85,7 +85,7 @@ int BPF_KPROBE(tcp_finish_connect_probe, struct sock *sk)
     __u32 saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr);
     __u32 daddr = BPF_CORE_READ(sk, __sk_common.skc_daddr);
     __u16 dport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_dport));
-    __u16 sport = __builtin_bswap16(BPF_CORE_READ(sk, __sk_common.skc_num));
+    __u16 sport = BPF_CORE_READ(sk, __sk_common.skc_num) /* skc_num is already host byte order */;
 
     // Try to find matching connection - try with actual source first
     __u64 conn_key = make_conn_key(saddr, sport, daddr, dport, pid);

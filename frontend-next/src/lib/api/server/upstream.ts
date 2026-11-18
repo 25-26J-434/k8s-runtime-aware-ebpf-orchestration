@@ -35,6 +35,7 @@ const BACKEND_PREFIXES = [
   "dns",
   "sched",
   "connections",
+  "dnat",
   "pod",
   "cluster",
   "scaling/metrics",

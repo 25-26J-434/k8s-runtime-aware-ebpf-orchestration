@@ -20,6 +20,11 @@ describe("resolveUpstream (BFF allowlist)", () => {
     expect(resolveUpstream("cluster/node-health")?.upstream).toBe("backend");
     expect(resolveUpstream("cluster/topology")?.target).toBe("/api/cluster/topology");
   });
+  it("serves the route map sources from the core daemon", () => {
+    for (const p of ["cluster/services", "connections/topology", "dnat/entries"]) {
+      expect(resolveUpstream(p)?.upstream, p).toBe("backend");
+    }
+  });
   it("rejects anything that is not listed", () => {
     for (const p of ["secrets", "admin", "scaling", "policiesx", ""]) expect(resolveUpstream(p), p).toBeNull();
   });

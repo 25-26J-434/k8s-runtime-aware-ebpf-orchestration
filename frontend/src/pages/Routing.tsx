@@ -51,7 +51,7 @@ export function Routing() {
     const [policies, setPolicies] = useState<PolicyRecord[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+    const [, setLastUpdated] = useState<string | null>(null);
     const [selectedPolicy, setSelectedPolicy] = useState<PolicyRecord | null>(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [drawerMode, setDrawerMode] = useState<'view' | 'edit' | 'create'>('view');
@@ -75,11 +75,12 @@ export function Routing() {
     const [clusterLoading, setClusterLoading] = useState(false);
     const [clusterError, setClusterError] = useState<string | null>(null);
     const [selectedNode, setSelectedNode] = useState<string>('');
-    const [probeLoading, setProbeLoading] = useState(false);
-    const [probeError, setProbeError] = useState<string | null>(null);
-    const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
-    const [probeTs, setProbeTs] = useState<string | null>(null);
-    const [lastApplyResult, setLastApplyResult] = useState<any>(null);
+    // Probe and apply results are recorded for devtools inspection; nothing renders them yet.
+    const [, setProbeLoading] = useState(false);
+    const [, setProbeError] = useState<string | null>(null);
+    const [, setProbeResult] = useState<ProbeResult | null>(null);
+    const [, setProbeTs] = useState<string | null>(null);
+    const [, setLastApplyResult] = useState<any>(null);
 
     const fetchClusterSummary = async () => {
         setClusterLoading(true);
@@ -117,24 +118,6 @@ export function Routing() {
         action_winner_label: 'redirect-winner=yes',
     };
     const targetNamespace = editForm.action_target_namespace || editForm.namespace || '';
-
-    const formatValue = (value: any) => {
-        if (value === null || value === undefined) return '—';
-        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-            return String(value);
-        }
-        if (Array.isArray(value)) {
-            return value.join(', ') || '—';
-        }
-        if (typeof value === 'object') {
-            try {
-                return JSON.stringify(value);
-            } catch (_err) {
-                return '—';
-            }
-        }
-        return '—';
-    };
 
     const resolveTarget = (policy: PolicyRecord) => {
         const actionObj = typeof policy.action === 'object' ? (policy.action as any) : {};
@@ -506,7 +489,7 @@ export function Routing() {
             addIfValue(body.action, 'backend_candidates_selector', editForm.action_backend_candidates_selector);
             if (!Object.keys(body.action).length) delete body.action;
             else {
-                body.action.winner_label = selectedPolicy?.action?.winner_label || 'redirect-winner=yes';
+                body.action.winner_label = (selectedPolicy?.action as any)?.winner_label || 'redirect-winner=yes';
             }
         }
 
@@ -581,16 +564,6 @@ export function Routing() {
             }));
         }
     }, [editForm.frontend_service]);
-
-    const formattedUpdated = useMemo(() => {
-        if (!lastUpdated) return '';
-        try {
-            const date = new Date(lastUpdated);
-            return `${date.toLocaleTimeString()} • ${date.toLocaleDateString()}`;
-        } catch (_err) {
-            return lastUpdated;
-        }
-    }, [lastUpdated]);
 
     const formatDate = (value?: string) => {
         if (!value) return '—';
