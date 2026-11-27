@@ -306,7 +306,7 @@ func StartTCPMetricsCollector() {
 			log.Printf("[TCP Metrics] PID=%d %s:%d -> %s:%d Type=%s State=%s SRTT=%dμs MinRTT=%dμs CWND=%d Retrans=%d [IMPORTANT]",
 				event.Pid, srcIP, event.Sport, dstIP, event.Dport, eventTypeStr, stateStr,
 				event.SRTTUs, event.MinRTTUs, event.CWND, event.RetransCount)
-		} else {
+		} else if verboseLogs {
 			log.Printf("[TCP Metrics] PID=%d %s:%d -> %s:%d Type=%s State=%s SRTT=%dμs MinRTT=%dμs CWND=%d Retrans=%d",
 				event.Pid, srcIP, event.Sport, dstIP, event.Dport, eventTypeStr, stateStr,
 				event.SRTTUs, event.MinRTTUs, event.CWND, event.RetransCount)

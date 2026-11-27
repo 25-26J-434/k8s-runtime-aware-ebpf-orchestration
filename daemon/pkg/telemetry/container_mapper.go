@@ -31,6 +31,12 @@ type ContainerMapper struct {
 	podCache    map[string]*corev1.Pod
 	cacheMutex  sync.RWMutex
 	cacheExpiry time.Duration
+
+	// failedPIDs remembers PIDs that could not be mapped (process already exited, or not
+	// visible from this node's /proc) so they are not re-resolved and logged on every event.
+	failedPIDs     map[int32]time.Time
+	failedMutex    sync.Mutex
+	failedCacheTTL time.Duration
 }
 
 // NewContainerMapper creates a new ContainerMapper
@@ -40,6 +46,9 @@ func NewContainerMapper(k8sClient *kubernetes.Clientset) *ContainerMapper {
 		pidCache:    make(map[int32]*ContainerInfo),
 		podCache:    make(map[string]*corev1.Pod),
 		cacheExpiry: 60 * time.Second,
+
+		failedPIDs:     make(map[int32]time.Time),
+		failedCacheTTL: 10 * time.Second,
 	}
 
 	// Start background pod cache refresh
@@ -57,13 +66,13 @@ func (cm *ContainerMapper) GetContainerForPodAndPID(podKey string, pid int32) (*
 	// Find the pod in our cache
 	pod, exists := cm.podCache[podKey]
 	if !exists {
-		if pid%100 == 0 {
+		if verboseLogs && pid%100 == 0 {
 			log.Printf("[Container Mapper] Pod %s not found in cache (PID %d)", podKey, pid)
 		}
 		return nil, fmt.Errorf("pod %s not found in cache", podKey)
 	}
 	
-	if pid%100 == 0 {
+	if verboseLogs && pid%100 == 0 {
 		log.Printf("[Container Mapper] Found pod %s with %d containers (PID %d)", 
 			podKey, len(pod.Status.ContainerStatuses), pid)
 	}
@@ -118,6 +127,40 @@ func (cm *ContainerMapper) GetContainerForPodAndPID(podKey string, pid int32) (*
 	return nil, fmt.Errorf("no containers found in pod %s", podKey)
 }
 
+// recentlyFailed reports whether pid failed to map within failedCacheTTL.
+func (cm *ContainerMapper) recentlyFailed(pid int32) bool {
+	cm.failedMutex.Lock()
+	defer cm.failedMutex.Unlock()
+	failedAt, ok := cm.failedPIDs[pid]
+	if !ok {
+		return false
+	}
+	if time.Since(failedAt) < cm.failedCacheTTL {
+		return true
+	}
+	delete(cm.failedPIDs, pid)
+	return false
+}
+
+// markFailed records a failed lookup. The map is bounded: when it grows large,
+// expired entries are swept (and if everything is fresh, it is simply reset).
+func (cm *ContainerMapper) markFailed(pid int32) {
+	cm.failedMutex.Lock()
+	defer cm.failedMutex.Unlock()
+	if len(cm.failedPIDs) >= 4096 {
+		now := time.Now()
+		for p, t := range cm.failedPIDs {
+			if now.Sub(t) >= cm.failedCacheTTL {
+				delete(cm.failedPIDs, p)
+			}
+		}
+		if len(cm.failedPIDs) >= 4096 {
+			cm.failedPIDs = make(map[int32]time.Time)
+		}
+	}
+	cm.failedPIDs[pid] = time.Now()
+}
+
 // GetContainerForPID returns container information for a given PID (legacy method)
 func (cm *ContainerMapper) GetContainerForPID(pid int32) (*ContainerInfo, error) {
 	// Check cache first
@@ -130,8 +173,13 @@ func (cm *ContainerMapper) GetContainerForPID(pid int32) (*ContainerInfo, error)
 	}
 	cm.cacheMutex.RUnlock()
 
+	// Recently failed lookups are not retried until failedCacheTTL passes.
+	if cm.recentlyFailed(pid) {
+		return nil, fmt.Errorf("PID %d recently failed to map", pid)
+	}
+
 	// Log every 50th PID for debugging
-	if pid%50 == 0 {
+	if verboseLogs && pid%50 == 0 {
 		log.Printf("[Container Mapper] Attempting to map PID %d", pid)
 	}
 
@@ -139,30 +187,32 @@ func (cm *ContainerMapper) GetContainerForPID(pid int32) (*ContainerInfo, error)
 	// Each container has a unique rootfs
 	info, err := cm.findContainerByPIDRoot(pid)
 	if err != nil {
-		if pid%50 == 0 {
+		if verboseLogs && pid%50 == 0 {
 			log.Printf("[Container Mapper] PID %d root method failed: %v, trying cgroup", pid, err)
 		}
 		// Fallback: try cgroup method
 		containerID, err2 := cm.getContainerIDFromPID(pid)
 		if err2 != nil {
-			if pid%50 == 0 {
+			if verboseLogs && pid%50 == 0 {
 				log.Printf("[Container Mapper] PID %d cgroup method also failed: %v", pid, err2)
 			}
+			cm.markFailed(pid)
 			return nil, fmt.Errorf("failed both methods: root=%v, cgroup=%v", err, err2)
 		}
 
 		// Find container in pod cache
 		info, err = cm.findContainerInPods(containerID)
 		if err != nil {
-			if pid%50 == 0 {
+			if verboseLogs && pid%50 == 0 {
 				log.Printf("[Container Mapper] PID %d found container ID but not in pods: %v", pid, err)
 			}
+			cm.markFailed(pid)
 			return nil, err
 		}
 	}
 
-	if pid%50 == 0 {
-		log.Printf("[Container Mapper] ✅ Successfully mapped PID %d to container %s/%s/%s", 
+	if verboseLogs && pid%50 == 0 {
+		log.Printf("[Container Mapper] ✅ Successfully mapped PID %d to container %s/%s/%s",
 			pid, info.PodNamespace, info.PodName, info.ContainerName)
 	}
 
@@ -211,7 +261,7 @@ func (cm *ContainerMapper) matchNetNSToContainer(pid int32, targetNsID string) (
 			
 			// Scan /proc to find processes in this container's netns
 			if cm.containerHasNetNS(containerID, targetNsID) {
-				if pid%50 == 0 {
+				if verboseLogs && pid%50 == 0 {
 					log.Printf("[Container Mapper] ✅ Mapped PID %d via netns %s to %s/%s/%s", 
 						pid, targetNsID, pod.Namespace, pod.Name, containerStatus.Name)
 				}

@@ -187,12 +187,13 @@ func StartDNSLatencyCollector() {
 		// Update metrics
 		updateDNSMetrics(event)
 
-		// Log the event
-		latencyUs := float64(event.LatencyNs) / 1000.0
-		latencyMs := latencyUs / 1000.0
-
-		log.Printf("[DNS] PID=%d Latency=%.2fμs (%.3fms) Timestamp=%d",
-			event.Pid, latencyUs, latencyMs, event.TimestampNs)
+		// Per-query log line (verbose only: one line per DNS query is very noisy)
+		if verboseLogs {
+			latencyUs := float64(event.LatencyNs) / 1000.0
+			latencyMs := latencyUs / 1000.0
+			log.Printf("[DNS] PID=%d Latency=%.2fμs (%.3fms) Timestamp=%d",
+				event.Pid, latencyUs, latencyMs, event.TimestampNs)
+		}
 	}
 }
 

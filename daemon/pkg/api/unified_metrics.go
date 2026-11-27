@@ -224,6 +224,10 @@ func buildUnifiedMetricsResponse(metricType, level string) UnifiedMetricsRespons
 					"kube-public":        true,
 					"kube-node-lease":    true,
 				}
+				// Also exclude the namespace Kernel Eye itself runs in (Helm may install elsewhere).
+				if ownNS := os.Getenv("POD_NAMESPACE"); ownNS != "" {
+					systemNamespaces[ownNS] = true
+				}
 
 				// Pre-populate all non-system pods with empty metrics
 				for _, pod := range allPods.Items {

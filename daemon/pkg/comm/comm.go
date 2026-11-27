@@ -553,9 +553,7 @@ func receiveHandler(w http.ResponseWriter, r *http.Request) {
 	var msg Message
 	json.Unmarshal(body, &msg)
 
-	logf("\n[COMM] RECEIVED on %s (%s):", nodeName, nodeIP)
-	out, _ := json.MarshalIndent(msg, "", "  ")
-	fmt.Println(string(out))
+	logMessage(fmt.Sprintf("[COMM] RECEIVED on %s (%s)", nodeName, nodeIP), msg)
 
 	statsLock.Lock()
 	commStats.Received++
@@ -604,9 +602,7 @@ func broadcastHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logf("\n[COMM] BROADCAST from %s (%s):", nodeName, nodeIP)
-	out, _ := json.MarshalIndent(msg, "", "  ")
-	fmt.Println(string(out))
+	logMessage(fmt.Sprintf("[COMM] BROADCAST from %s (%s)", nodeName, nodeIP), msg)
 
 	sendData(Broadcast, msg, nil)
 	w.Write([]byte("OK"))
@@ -633,9 +629,7 @@ func unicastHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logf("\n[COMM] UNICAST to %s from %s (%s):", resolved[0], nodeName, nodeIP)
-	out, _ := json.MarshalIndent(msg, "", "  ")
-	fmt.Println(string(out))
+	logMessage(fmt.Sprintf("[COMM] UNICAST to %s from %s (%s)", resolved[0], nodeName, nodeIP), msg)
 
 	sendData(Unicast, msg, resolved)
 	w.Write([]byte("OK"))
@@ -662,9 +656,7 @@ func multicastHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logf("\n[COMM] MULTICAST to %v from %s (%s):", resolved, nodeName, nodeIP)
-	out, _ := json.MarshalIndent(msg, "", "  ")
-	fmt.Println(string(out))
+	logMessage(fmt.Sprintf("[COMM] MULTICAST to %v from %s (%s)", resolved, nodeName, nodeIP), msg)
 
 	sendData(Multicast, msg, resolved)
 	w.Write([]byte("OK"))
@@ -982,4 +974,30 @@ func refreshPeers(ctx context.Context) {
 
 func logf(format string, a ...any) {
 	fmt.Printf(format+"\n", a...)
+}
+
+// verboseLogs prints full message bodies. Off by default: METRIC_UPDATE messages arrive
+// from every peer every few seconds and dumping them floods the logs.
+// Enable with KERNELEYE_VERBOSE_LOGS=true.
+var verboseLogs = func() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("KERNELEYE_VERBOSE_LOGS"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}()
+
+// logMessage logs a one-line summary of msg (full JSON when verbose).
+// Routine METRIC_UPDATE receipts are only logged in verbose mode.
+func logMessage(header string, msg Message) {
+	if !verboseLogs {
+		if msg.Event == EventMetricUpdate && strings.Contains(header, "RECEIVED") {
+			return
+		}
+		logf("%s event=%s type=%s sender=%s action=%s", header, msg.Event, msg.Type, msg.Sender, msg.Action)
+		return
+	}
+	logf("\n%s:", header)
+	out, _ := json.MarshalIndent(msg, "", "  ")
+	fmt.Println(string(out))
 }

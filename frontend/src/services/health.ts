@@ -144,7 +144,7 @@ class HealthService {
     }
 
     async getUnifiedMetrics(): Promise<any> {
-        const response = await fetch(`${API_BASE}/api/metrics/unified`);
+        const response = await fetch(`${API_BASE}/api/metrics`);
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
