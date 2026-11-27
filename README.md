@@ -316,6 +316,8 @@ kubectl delete namespace ebpf-telemetry
 | `exec format error` | ARM node. The daemon image is amd64-only for now. Use `daemon.nodeSelector` with `kubernetes.io/arch: amd64`. |
 | Dashboard loads but shows no data | `kubectl -n ebpf-telemetry logs deploy/kerneleye-ui` and `kubectl -n ebpf-telemetry get endpoints ebpf-daemon`. The daemon must be `Ready`. |
 | Routing page errors about `ciliumlocalredirectpolicies` | Cilium isn't installed, or LocalRedirectPolicy is disabled. |
+| `ImagePullBackOff` for `kerneleye-daemon:dev` / `kerneleye-ui:dev` | Local images aren't on the nodes. Rerun `kind load docker-image ...` and check with `docker exec <node> crictl images \| grep kerneleye`, then `kubectl -n ebpf-telemetry delete pod --all`. |
+| Scheduler logs `connect: operation not permitted` right after install | Normal while the daemon is still starting (Cilium refuses connections to a Service with no ready pods). It stops once the daemon is `Ready`. |
 
 Logs: `kubectl -n ebpf-telemetry logs ds/ebpf-daemon` (add `-c wait-for-mongo` for the init step).
 
@@ -335,6 +337,9 @@ helm install kerneleye ./charts/kerneleye -n ebpf-telemetry \
   --set daemon.image.repository=kerneleye-daemon --set daemon.image.tag=dev \
   --set ui.image.repository=kerneleye-ui --set ui.image.tag=dev
 ```
+
+If `kind create cluster` fails with `could not find a log line that matches "Reached target..."` (common when a second Kind cluster is running), raise the host's inotify limits:
+`sudo sysctl fs.inotify.max_user_instances=512 fs.inotify.max_user_watches=524288`
 
 For any other cluster, push the images to a registry the cluster can reach (`docker tag` + `docker push`) and set `daemon.image.repository` and `ui.image.repository` to match.
 
