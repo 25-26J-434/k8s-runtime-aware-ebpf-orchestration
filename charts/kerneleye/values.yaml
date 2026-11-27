@@ -1,7 +1,6 @@
 # Default values for the Kernel Eye chart.
 #
-# Install into the "ebpf-telemetry" namespace (recommended - the daemon excludes
-# that namespace from workload metrics):
+# Install (the daemon excludes its own namespace from workload metrics):
 #   helm install kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry --create-namespace
 
 # Kubernetes cluster DNS domain (used to build in-cluster Service addresses).
@@ -35,6 +34,10 @@ daemon:
   # Wait for MongoDB to accept writes before starting. Without Mongo the daemon still
   # runs, but scaling rules, routing policies and notification settings are disabled.
   waitForMongo: true
+
+  # Log every DNS query / TCP event / peer message. Very noisy (>1 MB/min on a busy
+  # node); only for debugging.
+  verboseLogs: false
 
   # Extra environment variables for the daemon container.
   extraEnv: []

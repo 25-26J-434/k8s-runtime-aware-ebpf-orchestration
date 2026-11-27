@@ -178,6 +178,8 @@ spec:
                   fieldPath: metadata.namespace
             - name: EBPF_CGROUP_PATH
               value: "/host/sys/fs/cgroup"
+            - name: KERNELEYE_VERBOSE_LOGS
+              value: {{ .Values.daemon.verboseLogs | quote }}
             {{- include "kerneleye.mongoEnv" . | nindent 12 }}
             {{- with .Values.daemon.extraEnv }}
             {{- toYaml . | nindent 12 }}

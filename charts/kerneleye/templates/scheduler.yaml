@@ -81,6 +81,27 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      initContainers:
+        # Avoid a burst of connection errors while the daemon is still starting.
+        - name: wait-for-daemon
+          image: {{ include "kerneleye.schedulerImage" . | quote }}
+          imagePullPolicy: {{ .Values.scheduler.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for the eBPF daemon API..."
+              until wget -q -T 3 -O /dev/null "http://{{ include "kerneleye.daemonHost" . }}:{{ .Values.daemon.port }}/ready"; do
+                sleep 3
+              done
+              echo "Daemon is ready"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
       containers:
         - name: scheduler
           image: {{ include "kerneleye.schedulerImage" . | quote }}

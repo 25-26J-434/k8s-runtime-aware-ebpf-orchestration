@@ -38,8 +38,3 @@ Kernel Eye {{ .Chart.AppVersion }} is installed in namespace "{{ .Release.Namesp
 
 Intelligent routing (Component 2) needs Cilium as the CNI with localRedirectPolicy=true.
 On clusters without Cilium, telemetry, autoscaling, scheduling and the dashboard still work.
-{{- if ne .Release.Namespace "ebpf-telemetry" }}
-
-NOTE: you installed into "{{ .Release.Namespace }}". Pods in this namespace are NOT excluded
-from workload metrics (only "ebpf-telemetry" is). Use -n ebpf-telemetry to keep them out.
-{{- end }}

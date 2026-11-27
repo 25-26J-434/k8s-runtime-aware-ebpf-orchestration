@@ -150,7 +150,7 @@ kubectl -n ebpf-telemetry get pods -w
 
 Pin a version with `--version 0.1.0`. Show every option with `helm show values oci://ghcr.io/25-26j-434/charts/kerneleye`.
 
-> Use the `ebpf-telemetry` namespace. The daemon leaves that namespace out of workload metrics, so its own pods and MongoDB don't show up as your workloads.
+> The examples use the `ebpf-telemetry` namespace, but any namespace works. The daemon leaves its own namespace out of workload metrics, so its pods and MongoDB don't show up as your workloads.
 
 A healthy install looks like this (3-node cluster):
 
@@ -208,6 +208,7 @@ Common settings. See [values.yaml](charts/kerneleye/values.yaml) for all of them
 | `daemon.waitForMongo` | `true` | Daemon pods wait until MongoDB accepts writes before starting |
 | `daemon.tolerations` | all taints | Run on every node, including control plane |
 | `daemon.nodeSelector` | `{}` | Limit which nodes get the daemon |
+| `daemon.verboseLogs` | `false` | Log every DNS query, TCP event and peer message (debugging only; >1 MB/min) |
 | `daemon.extraEnv` | `[]` | Extra env vars for the daemon |
 | `scheduler.enabled` | `true` | Deploy the metrics-aware scheduler |
 | `ui.enabled` | `true` | Deploy the dashboard |
@@ -317,7 +318,8 @@ kubectl delete namespace ebpf-telemetry
 | Dashboard loads but shows no data | `kubectl -n ebpf-telemetry logs deploy/kerneleye-ui` and `kubectl -n ebpf-telemetry get endpoints ebpf-daemon`. The daemon must be `Ready`. |
 | Routing page errors about `ciliumlocalredirectpolicies` | Cilium isn't installed, or LocalRedirectPolicy is disabled. |
 | `ImagePullBackOff` for `kerneleye-daemon:dev` / `kerneleye-ui:dev` | Local images aren't on the nodes. Rerun `kind load docker-image ...` and check with `docker exec <node> crictl images \| grep kerneleye`, then `kubectl -n ebpf-telemetry delete pod --all`. |
-| Scheduler logs `connect: operation not permitted` right after install | Normal while the daemon is still starting (Cilium refuses connections to a Service with no ready pods). It stops once the daemon is `Ready`. |
+| Scheduler stuck in `Init:0/1` | Its `wait-for-daemon` step waits until the daemon API answers. Check that the `ebpf-daemon` pods are `Ready`. |
+| Need per-event logs for debugging | `--set daemon.verboseLogs=true`. It's off by default because it produces >1 MB of logs per minute. |
 
 Logs: `kubectl -n ebpf-telemetry logs ds/ebpf-daemon` (add `-c wait-for-mongo` for the init step).
 
