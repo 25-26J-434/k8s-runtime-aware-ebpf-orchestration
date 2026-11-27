@@ -1,0 +1,45 @@
+Kernel Eye {{ .Chart.AppVersion }} is installed in namespace "{{ .Release.Namespace }}".
+
+1. Watch it start (the daemon waits for MongoDB first, ~1-2 minutes on a fresh install):
+
+   kubectl -n {{ .Release.Namespace }} get pods -w
+
+{{- if .Values.ui.enabled }}
+
+2. Open the dashboard:
+{{- if .Values.ui.ingress.enabled }}
+{{- range .Values.ui.ingress.hosts }}
+   http{{ if $.Values.ui.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else if eq .Values.ui.service.type "NodePort" }}
+
+   http://<any-node-ip>:{{ .Values.ui.service.nodePort | default "<nodePort>" }}
+   (kubectl -n {{ .Release.Namespace }} get svc {{ include "kerneleye.uiName" . }})
+{{- else if eq .Values.ui.service.type "LoadBalancer" }}
+
+   kubectl -n {{ .Release.Namespace }} get svc {{ include "kerneleye.uiName" . }}   # use the EXTERNAL-IP
+{{- else }}
+
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kerneleye.uiName" . }} 3000:{{ .Values.ui.service.port }}
+   then browse to http://localhost:3000
+{{- end }}
+{{- end }}
+
+3. Call the API directly (optional):
+
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kerneleye.daemonName" . }} 8080:{{ .Values.daemon.port }}
+   curl http://localhost:8080/health
+{{- if .Values.scheduler.enabled }}
+
+4. Schedule a workload with the metrics-aware scheduler by setting in its pod spec:
+
+   schedulerName: {{ .Values.scheduler.name }}
+{{- end }}
+
+Intelligent routing (Component 2) needs Cilium as the CNI with localRedirectPolicy=true.
+On clusters without Cilium, telemetry, autoscaling, scheduling and the dashboard still work.
+{{- if ne .Release.Namespace "ebpf-telemetry" }}
+
+NOTE: you installed into "{{ .Release.Namespace }}". Pods in this namespace are NOT excluded
+from workload metrics (only "ebpf-telemetry" is). Use -n ebpf-telemetry to keep them out.
+{{- end }}

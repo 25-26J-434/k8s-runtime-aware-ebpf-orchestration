@@ -1,0 +1,19 @@
+apiVersion: v2
+name: kerneleye
+description: >-
+  Kernel Eye - sidecar-less, runtime-aware Kubernetes orchestration using eBPF telemetry
+  (telemetry daemon, intelligent routing, runtime-aware autoscaling, metrics-aware scheduler, dashboard).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.26.0-0"
+keywords:
+  - ebpf
+  - observability
+  - telemetry
+  - autoscaling
+  - scheduler
+  - cilium
+home: https://github.com/25-26J-434/k8s-runtime-aware-ebpf-orchestration
+sources:
+  - https://github.com/25-26J-434/k8s-runtime-aware-ebpf-orchestration

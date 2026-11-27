@@ -6,8 +6,21 @@
 
 This project implements a sidecar-less service mesh architecture for Kubernetes using eBPF (Extended Berkeley Packet Filter) to provide runtime telemetry collection without the overhead of traditional sidecar proxies.
 
+> **Just want to use it on your cluster?** Jump to [Install on Your Cluster (Helm)](#install-on-your-cluster-helm).
+> The rest of this README (Kind scripts, port-forward watchdog, `npm run dev`) is the **development** setup.
+
 ## Table of Contents
 
+- [Install on Your Cluster (Helm)](#install-on-your-cluster-helm)
+  - [Requirements](#requirements)
+  - [Install](#install)
+  - [Open the Dashboard](#open-the-dashboard)
+  - [Configuration](#configuration)
+  - [Using the Features](#using-the-features)
+  - [Upgrade and Uninstall](#upgrade-and-uninstall)
+  - [Helm Troubleshooting](#helm-troubleshooting)
+  - [Installing from Source (No Registry)](#installing-from-source-no-registry)
+  - [Publishing a Release (Maintainers)](#publishing-a-release-maintainers)
 - [Architecture Overview](#architecture-overview)
   - [High-Level System Architecture](#high-level-system-architecture)
   - [Cluster Node Logical View](#cluster-node-logical-view)
@@ -93,6 +106,255 @@ This project implements a sidecar-less service mesh architecture for Kubernetes 
 - [References](#references)
 - [License](#license)
 - [Author](#author)
+
+## Install on Your Cluster (Helm)
+
+Kernel Eye is packaged as a Helm chart ([charts/kerneleye](charts/kerneleye)). A single install gives you:
+
+| Component | Kubernetes resource | What it does |
+|---|---|---|
+| eBPF daemon (Components 1-3) | DaemonSet `ebpf-daemon` (one pod per node) | Kernel telemetry, REST/WebSocket API, intelligent routing, runtime-aware autoscaling |
+| Metrics-aware scheduler | Deployment `kerneleye-scheduler` | Secondary scheduler that places pods using live eBPF metrics (opt-in per pod) |
+| Dashboard | Deployment `kerneleye-ui` | Web UI; its nginx also proxies the daemon API, so no port-forward to 8080 is needed |
+| MongoDB (optional) | StatefulSet `kerneleye-mongo` + init Job | Stores scaling rules, routing policies and notification settings. The replica set is initialised automatically. |
+
+### Requirements
+
+| Requirement | Why | How to check |
+|---|---|---|
+| Kubernetes **1.26+** and **Helm 3.8+** | OCI chart support | `kubectl version`, `helm version` |
+| Linux nodes, kernel **5.8+ with BTF** | eBPF programs use CO-RE | `ls /sys/kernel/btf/vmlinux` on a node |
+| **x86_64 (amd64)** nodes | The daemon image is built for amd64 | `kubectl get nodes -L kubernetes.io/arch` |
+| **Privileged pods allowed** in the install namespace | The daemon loads eBPF programs (`privileged`, `hostNetwork`, `hostPID`) | Pod Security Admission must be `privileged` for the namespace (see below) |
+| Port **8080 free on every node** | The daemon listens on the host network | Change with `--set daemon.port=...` |
+| A default StorageClass | Persistent volumes for the bundled MongoDB | `kubectl get storageclass`, or set `mongo.persistence.enabled=false` |
+| **Cilium** CNI with `localRedirectPolicy=true` *(only for intelligent routing)* | Routing uses `CiliumLocalRedirectPolicy` | `cilium status`. Everything else works on any CNI. |
+
+Works on: kind, k3s, kubeadm, minikube (kvm2/docker drivers), EKS, AKS and standard GKE.
+**Does not work on** GKE Autopilot, EKS Fargate or other platforms that forbid privileged pods.
+
+### Install
+
+```bash
+# 1. Namespace (privileged is required for the eBPF daemon)
+kubectl create namespace ebpf-telemetry
+kubectl label namespace ebpf-telemetry pod-security.kubernetes.io/enforce=privileged
+
+# 2. Install
+helm install kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye \
+  --namespace ebpf-telemetry
+
+# 3. Watch it start (the daemon waits for MongoDB first, ~1-2 min on a fresh install)
+kubectl -n ebpf-telemetry get pods -w
+```
+
+Pin a version with `--version 0.1.0`. Show every option with `helm show values oci://ghcr.io/25-26j-434/charts/kerneleye`.
+
+> Use the `ebpf-telemetry` namespace. The daemon leaves that namespace out of workload metrics, so its own pods and MongoDB don't show up as your workloads.
+
+A healthy install looks like this (3-node cluster):
+
+```
+NAME                                   READY   STATUS      RESTARTS   AGE
+ebpf-daemon-4kq2x                      1/1     Running     0          2m
+ebpf-daemon-9mzvt                      1/1     Running     0          2m
+ebpf-daemon-t7c5d                      1/1     Running     0          2m
+kerneleye-mongo-0                      1/1     Running     0          2m
+kerneleye-mongo-1                      1/1     Running     0          2m
+kerneleye-mongo-2                      1/1     Running     0          2m
+kerneleye-mongo-init-1-xxxxx           0/1     Completed   0          2m
+kerneleye-scheduler-6d9f8b7c5-abcde    1/1     Running     0          2m
+kerneleye-ui-7b8c9d6f5-fghij           1/1     Running     0          2m
+```
+
+### Open the Dashboard
+
+**Quickest (port-forward):**
+
+```bash
+kubectl -n ebpf-telemetry port-forward svc/kerneleye-ui 3000:80
+# open http://localhost:3000
+```
+
+Only this one port-forward is needed. The dashboard reaches the API through `/api`, `/ws` and `/metrics` on the same address.
+
+**Ingress (permanent URL):**
+
+```bash
+helm upgrade kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry --reuse-values \
+  --set ui.ingress.enabled=true \
+  --set ui.ingress.className=nginx \
+  --set ui.ingress.hosts[0].host=kerneleye.example.com \
+  --set ui.ingress.hosts[0].paths[0].path=/ \
+  --set ui.ingress.hosts[0].paths[0].pathType=Prefix
+```
+
+The dashboard uses WebSockets. ingress-nginx and Traefik support them out of the box. With ingress-nginx, raise the timeout so live views don't disconnect:
+`--set-string ui.ingress.annotations."nginx\.ingress\.kubernetes\.io/proxy-read-timeout"=3600`
+
+**NodePort / LoadBalancer:** `--set ui.service.type=NodePort --set ui.service.nodePort=30080`, or `--set ui.service.type=LoadBalancer`.
+
+> The dashboard has **no login**. Don't expose it to the internet without putting authentication in front, e.g. oauth2-proxy or your ingress controller's auth. It can change scaling rules and routing in your cluster.
+
+### Configuration
+
+Common settings. See [values.yaml](charts/kerneleye/values.yaml) for all of them.
+
+| Value | Default | Description |
+|---|---|---|
+| `clusterName` | `""` | Name shown in the dashboard header |
+| `daemon.image.repository` / `.tag` | `ghcr.io/25-26j-434/kerneleye-daemon` / chart version | Daemon image (also used by the scheduler) |
+| `daemon.port` | `8080` | Host port the daemon listens on |
+| `daemon.waitForMongo` | `true` | Daemon pods wait until MongoDB accepts writes before starting |
+| `daemon.tolerations` | all taints | Run on every node, including control plane |
+| `daemon.nodeSelector` | `{}` | Limit which nodes get the daemon |
+| `daemon.extraEnv` | `[]` | Extra env vars for the daemon |
+| `scheduler.enabled` | `true` | Deploy the metrics-aware scheduler |
+| `ui.enabled` | `true` | Deploy the dashboard |
+| `ui.service.type` | `ClusterIP` | `ClusterIP`, `NodePort` or `LoadBalancer` |
+| `ui.ingress.enabled` | `false` | Create an Ingress for the dashboard |
+| `mongo.enabled` | `true` | Deploy the bundled MongoDB replica set |
+| `mongo.replicas` | `3` | Replica-set members (`1` is fine for testing) |
+| `mongo.persistence.enabled` / `.size` / `.storageClass` | `true` / `5Gi` / default | MongoDB storage |
+| `mongo.externalUri` | `""` | Your own MongoDB, used when `mongo.enabled=false` |
+| `mongo.existingSecret.name` / `.key` | `""` / `uri` | Read the external MongoDB URI from a Secret |
+| `mongo.database` | `kerneleye` | Database name |
+
+**Small or test cluster** (single MongoDB, no persistent volume):
+
+```bash
+helm install kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry \
+  --set mongo.replicas=1 --set mongo.persistence.enabled=false
+```
+
+**Use your own MongoDB** (it must be a replica set, because change streams are used):
+
+```bash
+kubectl -n ebpf-telemetry create secret generic kerneleye-mongo \
+  --from-literal=uri='mongodb://user:pass@mongo.example.com:27017/kerneleye?replicaSet=rs0&authSource=admin'
+
+helm install kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry \
+  --set mongo.enabled=false \
+  --set mongo.existingSecret.name=kerneleye-mongo
+```
+
+Or save the settings in a file and pass `-f my-values.yaml`:
+
+```yaml
+clusterName: prod-eu-1
+mongo:
+  replicas: 3
+  persistence:
+    size: 20Gi
+    storageClass: gp3
+ui:
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: kerneleye.example.com
+        paths: [{ path: /, pathType: Prefix }]
+```
+
+### Using the Features
+
+**Telemetry (Component 1)** starts automatically on every node: DNS latency, TCP RTT and retransmits, socket counts, disk I/O and scheduler latency, per pod and per node. You can see it in the dashboard, or scrape it with Prometheus. The daemon pods carry `prometheus.io/scrape` annotations, and `GET /metrics` returns Prometheus text format.
+
+**Runtime-aware autoscaling (Component 3):** create rules on the dashboard's *Scaling* page, or call the API:
+
+```bash
+kubectl -n ebpf-telemetry port-forward svc/ebpf-daemon 8080:8080 &
+curl -X POST http://localhost:8080/api/scaling/rules -H 'Content-Type: application/json' -d '{ ... }'
+```
+
+See [Running Component 3](#running-component-3) for the rule format.
+
+**Metrics-aware scheduling:** set the scheduler name in any workload you want it to place:
+
+```yaml
+spec:
+  template:
+    spec:
+      schedulerName: kerneleye-scheduler
+```
+
+Pods without this field still use the default Kubernetes scheduler.
+
+**Intelligent routing (Component 2)** needs Cilium with LocalRedirectPolicy enabled:
+
+```bash
+cilium install --set localRedirectPolicy=true --set kubeProxyReplacement=true
+# or for an existing Cilium:
+cilium config set enable-local-redirect-policy true
+```
+
+Then manage routing policies on the dashboard's *Routing* page. See [Running Component 2](#running-component-2).
+
+> Node-to-node communication (Component 4) and the *Node Communication* page are not part of the chart yet.
+
+### Upgrade and Uninstall
+
+```bash
+# Upgrade to a newer version (keeps your settings)
+helm upgrade kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry --reuse-values --version <new>
+
+# Uninstall
+helm uninstall kerneleye -n ebpf-telemetry
+# MongoDB volumes are kept on purpose. To delete the data as well:
+kubectl -n ebpf-telemetry delete pvc -l app.kubernetes.io/name=kerneleye-mongo
+kubectl delete namespace ebpf-telemetry
+```
+
+### Helm Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Daemon pods stuck in `Init:0/1` | `wait-for-mongo` is waiting for MongoDB. Check `kubectl -n ebpf-telemetry logs job/kerneleye-mongo-init-1` and `kubectl -n ebpf-telemetry get pvc` (a PVC stuck `Pending` means there's no default StorageClass). |
+| Daemon pods not created, `violates PodSecurity` event | Label the namespace `pod-security.kubernetes.io/enforce=privileged` (see [Install](#install)). |
+| Daemon `CrashLoopBackOff`, logs mention BTF or `failed to load` | The node kernel lacks BTF or is older than 5.8. Check `ls /sys/kernel/btf/vmlinux` on the node. |
+| Daemon `Pending` with `didn't have free ports` | Something already uses port 8080 on the node. Use `--set daemon.port=18080`. |
+| `exec format error` | ARM node. The daemon image is amd64-only for now. Use `daemon.nodeSelector` with `kubernetes.io/arch: amd64`. |
+| Dashboard loads but shows no data | `kubectl -n ebpf-telemetry logs deploy/kerneleye-ui` and `kubectl -n ebpf-telemetry get endpoints ebpf-daemon`. The daemon must be `Ready`. |
+| Routing page errors about `ciliumlocalredirectpolicies` | Cilium isn't installed, or LocalRedirectPolicy is disabled. |
+
+Logs: `kubectl -n ebpf-telemetry logs ds/ebpf-daemon` (add `-c wait-for-mongo` for the init step).
+
+### Installing from Source (No Registry)
+
+To try local changes, or if you can't pull from GHCR, build the images yourself and install the chart from this repository. Example for a Kind cluster named `ebpf-cluster`:
+
+```bash
+./scripts/build-ebpf.sh
+docker build -t kerneleye-daemon:dev daemon
+docker build -t kerneleye-ui:dev frontend
+kind load docker-image kerneleye-daemon:dev kerneleye-ui:dev --name ebpf-cluster
+
+kubectl create namespace ebpf-telemetry
+kubectl label namespace ebpf-telemetry pod-security.kubernetes.io/enforce=privileged
+helm install kerneleye ./charts/kerneleye -n ebpf-telemetry \
+  --set daemon.image.repository=kerneleye-daemon --set daemon.image.tag=dev \
+  --set ui.image.repository=kerneleye-ui --set ui.image.tag=dev
+```
+
+For any other cluster, push the images to a registry the cluster can reach (`docker tag` + `docker push`) and set `daemon.image.repository` and `ui.image.repository` to match.
+
+> Don't run the Helm install alongside the dev scripts (`rebuild-daemon.sh`, `apply-mongo.sh`) on the same cluster. Both create an `ebpf-daemon` DaemonSet on host port 8080 and a cluster role with the same name.
+
+### Publishing a Release (Maintainers)
+
+[.github/workflows/release.yaml](.github/workflows/release.yaml) builds and publishes everything to GitHub Container Registry when you push a version tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+It publishes:
+- `ghcr.io/25-26j-434/kerneleye-daemon:0.1.0` (eBPF objects compiled in CI, daemon and scheduler binaries)
+- `ghcr.io/25-26j-434/kerneleye-ui:0.1.0` (amd64 + arm64)
+- `oci://ghcr.io/25-26j-434/charts/kerneleye` version `0.1.0` (chart and app version taken from the tag)
+
+**After the first release**, make each of the three packages public so users can pull them without logging in: GitHub → organization → *Packages* → package → *Package settings* → *Change visibility* → **Public**.
 
 ## Architecture Overview
 
@@ -1973,13 +2235,15 @@ k8s-runtime-aware-ebpf-orchestration/
 ├── examples/                  # Test services
 │   ├── service-a/
 │   └── service-b/
-├── k8s/                       # Kubernetes manifests
+├── charts/kerneleye/          # Helm chart (install on any cluster)
+├── frontend/                  # React dashboard (+ nginx image in docker/)
+├── k8s/                       # Raw manifests used by the dev scripts (Kind)
 │   ├── daemonset.yaml
 │   ├── test-services.yaml
 │   └── namespace.yaml
 ├── scripts/
 │   └── build-ebpf.sh
-├── ui/                        # UI components (planned)
+├── .github/workflows/release.yaml  # Publishes images + chart to GHCR on tag v*
 ├── Makefile
 └── README.md
 ```

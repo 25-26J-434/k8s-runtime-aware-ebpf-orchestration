@@ -1,0 +1,130 @@
+# Builds and publishes Kernel Eye release artifacts to GitHub Container Registry:
+#   ghcr.io/<owner>/kerneleye-daemon:<version>   (daemon + kerneleye-scheduler binaries)
+#   ghcr.io/<owner>/kerneleye-ui:<version>       (dashboard, nginx)
+#   oci://ghcr.io/<owner>/charts/kerneleye:<version>  (Helm chart)
+#
+# Trigger: push a tag like v0.1.0  (git tag v0.1.0 && git push origin v0.1.0)
+# The chart version/appVersion are set from the tag, so Chart.yaml does not need editing.
+#
+# After the first run, make the three packages public:
+#   GitHub -> your org -> Packages -> <package> -> Package settings -> Change visibility -> Public
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (without the leading v), e.g. 0.1.0"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      owner: ${{ steps.v.outputs.owner }}
+    steps:
+      - id: v
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          # GHCR image names must be lowercase
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+  daemon:
+    needs: meta
+    # eBPF objects are compiled for x86 (-D__TARGET_ARCH_x86), so the image is amd64-only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install eBPF toolchain
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang llvm libbpf-dev linux-libc-dev
+          # clang -target bpf does not search the multiarch include dir for <asm/...>
+          [ -e /usr/include/asm ] || sudo ln -s /usr/include/x86_64-linux-gnu/asm /usr/include/asm
+
+      - name: Build eBPF objects
+        run: ./scripts/build-ebpf.sh
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: daemon
+          file: daemon/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ needs.meta.outputs.owner }}/kerneleye-daemon:${{ needs.meta.outputs.version }}
+            ${{ env.REGISTRY }}/${{ needs.meta.outputs.owner }}/kerneleye-daemon:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+
+  ui:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          file: frontend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ needs.meta.outputs.owner }}/kerneleye-ui:${{ needs.meta.outputs.version }}
+            ${{ env.REGISTRY }}/${{ needs.meta.outputs.owner }}/kerneleye-ui:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+
+  chart:
+    needs: [meta, daemon, ui]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+
+      - name: Lint chart
+        run: helm lint charts/kerneleye
+
+      - name: Package and push chart
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          OWNER: ${{ needs.meta.outputs.owner }}
+        run: |
+          # Point default image repositories at this repo's owner
+          sed -i "s#ghcr.io/25-26j-434/#ghcr.io/${OWNER}/#g" charts/kerneleye/values.yaml
+          helm package charts/kerneleye --version "$VERSION" --app-version "$VERSION" -d dist
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/kerneleye-${VERSION}.tgz" "oci://ghcr.io/${OWNER}/charts"

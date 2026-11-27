@@ -1,0 +1,109 @@
+{{- if .Values.scheduler.enabled }}
+{{- $name := .Values.scheduler.name -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kerneleye.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kerneleye.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/binding"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kerneleye.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kerneleye.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+    app: {{ $name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "kerneleye.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}
+        app: {{ $name }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduler.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduler.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduler.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: scheduler
+          image: {{ include "kerneleye.schedulerImage" . | quote }}
+          imagePullPolicy: {{ .Values.scheduler.image.pullPolicy }}
+          command: ["./kerneleye-scheduler"]
+          env:
+            - name: SCHEDULER_NAME
+              value: {{ $name | quote }}
+            - name: METRICS_WS_URL
+              value: "ws://{{ include "kerneleye.daemonHost" . }}:{{ .Values.daemon.port }}/api/metrics/ws"
+            - name: METRICS_STALE_AFTER
+              value: {{ .Values.scheduler.metricsStaleAfter | quote }}
+            - name: UNKNOWN_SCORE
+              value: {{ .Values.scheduler.unknownScore | quote }}
+            - name: FILTER_DISK_PRESSURE
+              value: {{ .Values.scheduler.filterDiskPressure | quote }}
+            - name: FILTER_MEMORY_PRESSURE
+              value: {{ .Values.scheduler.filterMemoryPressure | quote }}
+            - name: FILTER_PID_PRESSURE
+              value: {{ .Values.scheduler.filterPidPressure | quote }}
+            {{- with .Values.scheduler.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.scheduler.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,71 @@
+{{- if .Values.mongo.enabled }}
+{{- $name := include "kerneleye.mongoName" . -}}
+# Initialises the MongoDB replica set (replaces the manual `rs.initiate(...)` step).
+# Idempotent: on upgrades it only adds members that are missing (e.g. after scaling up).
+# A plain Job (not a Helm hook) so `helm install --wait` does not deadlock with the daemon,
+# whose init container waits for a Mongo primary.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-init-{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kerneleye.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}-init
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "kerneleye.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: rs-init
+          image: "{{ .Values.mongo.image.repository }}:{{ .Values.mongo.image.tag }}"
+          imagePullPolicy: {{ .Values.mongo.image.pullPolicy }}
+          env:
+            - name: RS_NAME
+              value: {{ .Values.mongo.replicaSetName | quote }}
+            - name: RS_MEMBERS
+              value: {{ include "kerneleye.mongoMembers" . | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              FIRST="${RS_MEMBERS%%,*}"
+              for m in $(echo "$RS_MEMBERS" | tr ',' ' '); do
+                echo "Waiting for $m ..."
+                until mongosh "mongodb://$m/?directConnection=true" --quiet --eval 'db.adminCommand({ping: 1}).ok' >/dev/null 2>&1; do
+                  sleep 3
+                done
+              done
+              echo "All members reachable; configuring replica set $RS_NAME via $FIRST"
+              mongosh "mongodb://$FIRST/?directConnection=true" --quiet --eval '
+                const name = process.env.RS_NAME;
+                const hosts = process.env.RS_MEMBERS.split(",");
+                let status;
+                try { status = rs.status(); } catch (e) { status = null; }
+                if (!status || status.ok !== 1) {
+                  print("Initialising " + name + " with " + hosts.join(", "));
+                  printjson(rs.initiate({ _id: name, members: hosts.map((h, i) => ({ _id: i, host: h })) }));
+                } else {
+                  const hello = db.hello();
+                  if (!hello.isWritablePrimary) {
+                    print("Replica set already initialised (this member is not primary; skipping member sync)");
+                    quit(0);
+                  }
+                  const have = rs.conf().members.map(m => m.host);
+                  hosts.filter(h => !have.includes(h)).forEach(h => { print("Adding " + h); rs.add(h); });
+                  print("Replica set " + name + " already initialised");
+                }
+              '
+              echo "Waiting for a primary..."
+              until mongosh "mongodb://$RS_MEMBERS/?replicaSet=$RS_NAME" --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; do
+                sleep 3
+              done
+              echo "Replica set $RS_NAME is ready"
+{{- end }}

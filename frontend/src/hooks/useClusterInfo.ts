@@ -18,7 +18,10 @@ interface ClusterInfo {
     nodes: ClusterNode[];
 }
 
-const DEFAULT_CLUSTER_NAME = import.meta.env.VITE_CLUSTER_NAME || 'ebpf-cluster';
+const DEFAULT_CLUSTER_NAME =
+    import.meta.env.VITE_CLUSTER_NAME ||
+    (typeof window !== 'undefined' ? (window as any).__KERNELEYE_CONFIG__?.clusterName : '') ||
+    'ebpf-cluster';
 
 export function useClusterInfo(refreshInterval = 5000) {
     const [clusterInfo, setClusterInfo] = useState<ClusterInfo>({

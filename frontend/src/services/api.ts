@@ -14,15 +14,27 @@ import type { ScalingRule, LatestMetric, DeploymentInfo, ScalingPlacementRespons
 const BACKEND_PORT = (import.meta as any).env?.VITE_API_PORT || '8080';
 
 /**
- * Backend base URL (no proxy). In the browser uses same host as the page with port 8080,
- * so hosting on Contabo with port-forwards 3000 (frontend) and 8080 (daemon) works.
- * Override with VITE_API_BASE at build time if needed.
+ * Runtime config injected by /config.js (see public/config.js).
+ * In the container image (Helm chart) this file sets `apiBase: ""`, meaning
+ * "same origin": nginx proxies /api, /ws and /metrics to the daemon Service.
  */
-export const API_BASE =
+const RUNTIME_API_BASE: string | undefined =
+    typeof window !== 'undefined' ? (window as any).__KERNELEYE_CONFIG__?.apiBase : undefined;
+
+/**
+ * Backend base URL. Resolution order:
+ *  1. VITE_API_BASE at build time
+ *  2. window.__KERNELEYE_CONFIG__.apiBase at runtime ("" = same origin as the page)
+ *  3. Same host as the page on port 8080 (local dev: `npm run dev` + port-forward to 8080)
+ */
+export const API_BASE: string =
     (import.meta as any).env?.VITE_API_BASE ||
-    (typeof window !== 'undefined'
-        ? `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`
-        : `http://localhost:${BACKEND_PORT}`);
+    (typeof window === 'undefined'
+        ? `http://localhost:${BACKEND_PORT}`
+        : RUNTIME_API_BASE === ''
+            ? window.location.origin
+            : RUNTIME_API_BASE ||
+              `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`);
 
 /** WebSocket URL for backend (same host as API_BASE, ws scheme). */
 export function getBackendWsUrl(path: string): string {

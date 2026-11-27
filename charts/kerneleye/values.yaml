@@ -1,0 +1,167 @@
+# Default values for the Kernel Eye chart.
+#
+# Install into the "ebpf-telemetry" namespace (recommended - the daemon excludes
+# that namespace from workload metrics):
+#   helm install kerneleye oci://ghcr.io/25-26j-434/charts/kerneleye -n ebpf-telemetry --create-namespace
+
+# Kubernetes cluster DNS domain (used to build in-cluster Service addresses).
+clusterDomain: cluster.local
+
+# Shown in the dashboard header.
+clusterName: ""
+
+imagePullSecrets: []
+
+# ---------------------------------------------------------------------------
+# Component 1 - eBPF telemetry daemon (DaemonSet, one pod per node).
+# Also hosts routing (Component 2), autoscaling (Component 3) and the REST/WebSocket API.
+# ---------------------------------------------------------------------------
+daemon:
+  image:
+    repository: ghcr.io/25-26j-434/kerneleye-daemon
+    # Defaults to the chart appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  # The daemon uses hostNetwork, so this port must be free on every node.
+  port: 8080
+
+  service:
+    type: ClusterIP
+    # ClientIP pins the dashboard to one daemon pod (like `kubectl port-forward` does),
+    # so stateful views such as notifications and logs stay consistent.
+    sessionAffinity: ClientIP
+
+  # Wait for MongoDB to accept writes before starting. Without Mongo the daemon still
+  # runs, but scaling rules, routing policies and notification settings are disabled.
+  waitForMongo: true
+
+  # Extra environment variables for the daemon container.
+  extraEnv: []
+  #  - name: TTL_SWEEP_MS
+  #    value: "5000"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  nodeSelector: {}
+  # Run on every node, including control-plane nodes.
+  tolerations:
+    - operator: Exists
+  affinity: {}
+  priorityClassName: ""
+  podAnnotations: {}
+
+# ---------------------------------------------------------------------------
+# Metrics-aware secondary scheduler. Pods opt in with `schedulerName: kerneleye-scheduler`.
+# ---------------------------------------------------------------------------
+scheduler:
+  enabled: true
+  name: kerneleye-scheduler
+  # Uses the daemon image (it contains both binaries) unless overridden.
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: IfNotPresent
+  metricsStaleAfter: 10s
+  unknownScore: 50
+  filterDiskPressure: true
+  filterMemoryPressure: true
+  filterPidPressure: true
+  extraEnv: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Dashboard (React app served by nginx; nginx proxies /api, /ws, /metrics to the daemon).
+# ---------------------------------------------------------------------------
+ui:
+  enabled: true
+  replicas: 1
+  image:
+    repository: ghcr.io/25-26j-434/kerneleye-ui
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  # "" = the browser calls the API through the UI's own origin (recommended).
+  # Set a URL only if you expose the daemon API separately.
+  apiBase: ""
+
+  service:
+    type: ClusterIP
+    port: 80
+    # Only used when type is NodePort.
+    nodePort: null
+
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: kerneleye.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+    #  - secretName: kerneleye-tls
+    #    hosts: [kerneleye.local]
+
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# MongoDB (stores scaling rules, routing policies, notification settings).
+# ---------------------------------------------------------------------------
+mongo:
+  # true  = deploy a MongoDB replica set with this chart.
+  # false = use your own MongoDB; set mongo.externalUri.
+  enabled: true
+
+  # Used when enabled=false, e.g.
+  #   mongodb://user:pass@my-mongo.example.com:27017/kerneleye?replicaSet=rs0&authSource=admin
+  externalUri: ""
+  # Or read the URI from an existing Secret (takes precedence over externalUri).
+  existingSecret:
+    name: ""
+    key: uri
+
+  database: kerneleye
+
+  # --- Bundled MongoDB settings (enabled=true) ---
+  image:
+    repository: mongo
+    tag: "7.0"
+    pullPolicy: IfNotPresent
+  # 3 gives a highly available replica set; 1 is fine for trying it out.
+  replicas: 3
+  replicaSetName: rs0
+  persistence:
+    enabled: true
+    size: 5Gi
+    # "" = cluster default StorageClass
+    storageClass: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
