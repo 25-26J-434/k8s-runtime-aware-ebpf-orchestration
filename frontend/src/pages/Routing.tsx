@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiAlertTriangle, FiDatabase, FiRefreshCw, FiEdit2, FiEye, FiTrash2, FiX } from 'react-icons/fi';
 import { api } from '../services/api';
+import { RoutingOverview } from '../components/RoutingOverview';
 import './Page.css';
 import './Routing.css';
 
@@ -97,6 +98,9 @@ export function Routing() {
             setClusterLoading(false);
         }
     };
+    useEffect(() => {
+        void fetchClusterSummary();
+    }, []);
     const defaultCreateForm = {
         policy_name: '',
         namespace: 'test-services',
@@ -753,10 +757,20 @@ export function Routing() {
         <div className="page-container routing-page">
             <div className="page-header">
                 <div className="page-title-section">
-                    <h1 className="page-title">Routing Management</h1>
-                    <p className="page-subtitle">Manage routing policies and traffic behavior.</p>
+                    <h1 className="page-title">Routing</h1>
+                    <p className="page-subtitle">Telemetry-driven routing policies and traffic redirection</p>
                 </div>
             </div>
+
+            <RoutingOverview
+                policies={policies.map((p) => ({
+                    status: policyStatusLabel(p),
+                    metric: String(resolveMetric(p) ?? '—'),
+                    entry: p.frontend?.service || p.frontend_service || '—',
+                    namespace: p.namespace || '—',
+                }))}
+                services={clusterSummary?.services?.length}
+            />
 
             <div className="routing-card">
                 <div className="card-title">
@@ -783,13 +797,7 @@ export function Routing() {
                     </div>
                 )}
 
-                {!loading && !error && !policies.length && (
-                    <div className="empty-state">
-                        No policies found. Create one via the routing backend and reload.
-                    </div>
-                )}
-
-                {renderPolicyTable(policies, loading, 'No policies found.')}
+                {renderPolicyTable(policies, loading, 'No policies yet. Select Create policy to add the first one.')}
             </div>
 
             {drawerOpen && <div className="drawer-overlay" onClick={() => setDrawerOpen(false)} />}

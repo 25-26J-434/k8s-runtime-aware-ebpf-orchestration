@@ -487,7 +487,7 @@ export function Extensions() {
                                                             {webhooksList.map((w) => {
                                                                 const ChanIcon = w.type === 'discord' ? SiDiscord : w.type === 'slack' ? SiSlack : FiMessageCircle;
                                                                 const chanName = w.type === 'discord' ? 'Discord' : w.type === 'slack' ? 'Slack' : 'Microsoft Teams';
-                                                                const chanColor = w.type === 'discord' ? '#5865F2' : w.type === 'slack' ? '#E01E5A' : '#6264A7';
+                                                                const chanColor = w.type === 'discord' ? '#4a8ae8' : w.type === 'slack' ? '#E01E5A' : '#4a8ae8';
                                                                 const enabled = w.enabled !== false;
                                                                 return (
                                                                     <div key={w.id} className={`na-chan-card ${enabled ? 'na-chan-card-on' : 'na-chan-card-off'}`} style={{ '--chan-color': chanColor } as React.CSSProperties}>
@@ -518,7 +518,7 @@ export function Extensions() {
                                                                 );
                                                             })}
                                                             {config.email_enabled === true && (String(config.smtp_host ?? '').trim() !== '' || String(config.email_to ?? '').trim() !== '') && (
-                                                                <div className="na-chan-card na-chan-card-on" style={{ '--chan-color': '#60a5fa' } as React.CSSProperties}>
+                                                                <div className="na-chan-card na-chan-card-on" style={{ '--chan-color': '#4a8ae8' } as React.CSSProperties}>
                                                                     <div className="na-chan-top">
                                                                         <div className="na-chan-icon-wrap">
                                                                             <FiMail className="na-chan-icon" aria-hidden />

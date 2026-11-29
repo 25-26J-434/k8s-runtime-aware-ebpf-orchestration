@@ -20,14 +20,14 @@
 
 /* ── Page container (full width) ──────────────────────────────────────── */
 .notif-alerts-page {
-  --na-glass: rgba(15, 23, 42, 0.65);
-  --na-glass-border: rgba(99, 102, 241, 0.25);
-  --na-neon: rgba(99, 102, 241, 0.5);
-  --na-neon-cyan: rgba(6, 182, 212, 0.4);
-  --na-gradient: linear-gradient(135deg, rgba(59, 130, 246, 0.12) 0%, rgba(139, 92, 246, 0.08) 100%);
-  --na-card-bg: rgba(30, 41, 59, 0.5);
-  --na-text: #e2e8f0;
-  --na-text-muted: #94a3b8;
+  --na-glass: rgba(21, 21, 21, 0.65);
+  --na-glass-border: rgba(74, 138, 232, 0.25);
+  --na-neon: rgba(74, 138, 232, 0.5);
+  --na-neon-cyan: rgba(74, 138, 232, 0.4);
+  --na-gradient: linear-gradient(135deg, rgba(74, 138, 232, 0.12) 0%, rgba(74, 138, 232, 0.08) 100%);
+  --na-card-bg: rgba(32, 32, 32, 0.5);
+  --na-text: #e9e9e9;
+  --na-text-muted: #a6a6a6;
   --na-radius: 12px;
   --na-radius-sm: 8px;
   --na-spacing: 1.25rem;
@@ -97,9 +97,9 @@ h2.na-card-title {
   font-size: 1rem !important;
   font-weight: 700;
   letter-spacing: -0.1px;
-  color: #e2e8f0;
+  color: #e9e9e9;
   background: none;
-  -webkit-text-fill-color: #e2e8f0;
+  -webkit-text-fill-color: #e9e9e9;
   margin: 0 0 0.85rem;
   padding-bottom: 0.6rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -109,8 +109,8 @@ h2.na-card-title {
 h2.na-card-title .na-card-icon {
   width: 1rem;
   height: 1rem;
-  color: #60a5fa;
-  color: #60a5fa;
+  color: #4a8ae8;
+  color: #4a8ae8;
   flex-shrink: 0;
 }
 
@@ -155,21 +155,21 @@ h2.na-card-title .na-card-icon {
 }
 
 .na-readiness-chip.ok {
-  background: rgba(74,222,128,0.1);
-  color: #4ade80;
-  border: 1px solid rgba(74,222,128,0.25);
+  background: rgba(74, 138, 232,0.1);
+  color: #4a8ae8;
+  border: 1px solid rgba(74, 138, 232,0.25);
 }
 
 .na-readiness-chip.missing {
-  background: rgba(239,68,68,0.1);
+  background: rgba(239, 68, 68,0.1);
   color: #f87171;
-  border: 1px solid rgba(239,68,68,0.28);
+  border: 1px solid rgba(239, 68, 68,0.28);
 }
 
 .na-readiness-ready {
-  background: rgba(59,130,246,0.12) !important;
-  color: #93c5fd !important;
-  border-color: rgba(59,130,246,0.28) !important;
+  background: rgba(74, 138, 232,0.12) !important;
+  color: #96b9f5 !important;
+  border-color: rgba(74, 138, 232,0.28) !important;
 }
 
 .na-toggle-wrap {
@@ -182,15 +182,15 @@ h2.na-card-title .na-card-icon {
   width: 44px;
   height: 24px;
   border-radius: 999px;
-  background: rgba(71, 85, 105, 0.6);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(88, 88, 88, 0.6);
+  border: 1px solid rgba(255, 255, 255,0.08);
   cursor: pointer;
   position: relative;
   transition: background 0.2s, border-color 0.2s;
 }
 
 .na-toggle.on {
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  background: linear-gradient(135deg, #4a8ae8, #4a8ae8);
   border-color: var(--na-neon);
   box-shadow: 0 0 12px var(--na-neon);
 }
@@ -203,7 +203,7 @@ h2.na-card-title .na-card-icon {
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0,0.2);
   transition: transform 0.2s ease;
 }
 
@@ -220,7 +220,7 @@ h2.na-card-title .na-card-icon {
   padding: 0.4rem 0.6rem;
   border-radius: var(--na-radius-sm);
   border: 1px solid var(--na-glass-border);
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(21, 21, 21, 0.5);
   color: var(--na-text);
   font-size: 0.95rem;
 }
@@ -252,11 +252,11 @@ h2.na-card-title .na-card-icon {
 
 /* Channel card */
 .na-chan-card {
-  --chan-color: #60a5fa;
+  --chan-color: #4a8ae8;
   --chan-color-dim: color-mix(in srgb, var(--chan-color) 14%, transparent);
   --chan-color-border: color-mix(in srgb, var(--chan-color) 28%, transparent);
   position: relative;
-  background: linear-gradient(145deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 17, 34, 0.9) 100%);
+  background: linear-gradient(145deg, rgba(21, 21, 21, 0.85) 0%, rgba(16, 16, 16, 0.9) 100%);
   border: 1px solid var(--chan-color-border);
   border-radius: 14px;
   padding: 1rem 1.05rem 0.85rem;
@@ -280,7 +280,7 @@ h2.na-card-title .na-card-icon {
 
 .na-chan-card:hover {
   border-color: var(--chan-color);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0,0.28);
   transform: translateY(-1px);
 }
 
@@ -356,15 +356,15 @@ h2.na-card-title .na-card-icon {
 }
 
 .na-chan-badge-on {
-  background: rgba(74,222,128,0.14);
-  color: #4ade80;
-  border: 1px solid rgba(74,222,128,0.3);
+  background: rgba(74, 138, 232,0.14);
+  color: #4a8ae8;
+  border: 1px solid rgba(74, 138, 232,0.3);
 }
 
 .na-chan-badge-off {
-  background: rgba(148,163,184,0.1);
-  color: #94a3b8;
-  border: 1px solid rgba(148,163,184,0.18);
+  background: rgba(166, 166, 166,0.1);
+  color: #a6a6a6;
+  border: 1px solid rgba(166, 166, 166,0.18);
 }
 
 /* URL row */
@@ -372,8 +372,8 @@ h2.na-card-title .na-card-icon {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  background: rgba(0,0,0,0.25);
-  border: 1px solid rgba(255,255,255,0.06);
+  background: rgba(0, 0, 0,0.25);
+  border: 1px solid rgba(255, 255, 255,0.06);
   border-radius: 7px;
   padding: 0.32rem 0.55rem;
   position: relative;
@@ -395,8 +395,8 @@ h2.na-card-title .na-card-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.07);
+  background: rgba(255, 255, 255,0.04);
+  border: 1px solid rgba(255, 255, 255,0.07);
   color: var(--na-text-muted);
   cursor: pointer;
   padding: 3px 5px;
@@ -418,7 +418,7 @@ h2.na-card-title .na-card-icon {
   justify-content: space-between;
   gap: 0.5rem;
   padding-top: 0.5rem;
-  border-top: 1px solid rgba(255,255,255,0.06);
+  border-top: 1px solid rgba(255, 255, 255,0.06);
   position: relative;
   z-index: 1;
 }
@@ -436,23 +436,23 @@ h2.na-card-title .na-card-icon {
   font-weight: 500;
   padding: 0.3rem 0.65rem;
   border-radius: 7px;
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(255, 255, 255,0.05);
+  border: 1px solid rgba(255, 255, 255,0.09);
   color: var(--na-text-muted);
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .na-chan-btn:hover {
-  background: rgba(59,130,246,0.14);
-  color: #93c5fd;
-  border-color: rgba(59,130,246,0.3);
+  background: rgba(74, 138, 232,0.14);
+  color: #96b9f5;
+  border-color: rgba(74, 138, 232,0.3);
 }
 
 .na-chan-btn-del:hover {
-  background: rgba(239,68,68,0.12);
+  background: rgba(239, 68, 68,0.12);
   color: #fca5a5;
-  border-color: rgba(239,68,68,0.28);
+  border-color: rgba(239, 68, 68,0.28);
 }
 
 /* keep old classes still referenced elsewhere */
@@ -528,7 +528,7 @@ h2.na-card-title .na-card-icon {
   background: var(--na-card-bg);
   border: 1px solid var(--na-glass-border);
   border-radius: var(--na-radius-sm);
-  box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  box-shadow: 0 10px 40px rgba(0, 0, 0,0.3);
   z-index: 100;
   overflow: visible;
   padding: 0.25rem 0;
@@ -550,7 +550,7 @@ h2.na-card-title .na-card-icon {
   flex-shrink: 0;
 }
 .na-add-channel-dropdown .btn:last-child { border-bottom: none; }
-.na-add-channel-dropdown .btn:hover { background: rgba(59, 130, 246, 0.12); }
+.na-add-channel-dropdown .btn:hover { background: rgba(74, 138, 232, 0.12); }
 
 /* ── Section 3: Email SMTP (collapsible) ────────────────────────────────── */
 .na-email-collapse-header {
@@ -579,7 +579,7 @@ h2.na-card-title .na-card-icon {
   gap: 1rem 1.25rem;
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(255,255,255,0.06);
+  border-top: 1px solid rgba(255, 255, 255,0.06);
 }
 
 .na-email-form-compact .full { grid-column: 1 / -1; }
@@ -589,9 +589,9 @@ h2.na-card-title .na-card-icon {
   color: var(--na-text-muted);
   margin-top: 0.5rem;
   padding: 0.5rem 0.75rem;
-  background: rgba(59, 130, 246, 0.08);
+  background: rgba(74, 138, 232, 0.08);
   border-radius: var(--na-radius-sm);
-  border-left: 3px solid rgba(59, 130, 246, 0.4);
+  border-left: 3px solid rgba(74, 138, 232, 0.4);
 }
 
 .na-password-wrap {
@@ -606,7 +606,7 @@ h2.na-card-title .na-card-icon {
   padding: 0.4rem;
   border-radius: 6px;
   border: 1px solid var(--na-glass-border);
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(21, 21, 21, 0.5);
   color: var(--na-text-muted);
   cursor: pointer;
   flex-shrink: 0;
@@ -633,7 +633,7 @@ h2.na-card-title .na-card-icon {
   font-weight: 600;
   background: var(--na-gradient);
   border: 1px solid var(--na-glass-border);
-  color: #60a5fa;
+  color: #4a8ae8;
 }
 
 .na-rules-table {
@@ -647,7 +647,7 @@ h2.na-card-title .na-card-icon {
 .na-rules-table td {
   padding: 0.6rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(255, 255, 255,0.06);
 }
 
 .na-rules-table th {
@@ -660,7 +660,7 @@ h2.na-card-title .na-card-icon {
 
 .na-rules-table td { color: var(--na-text); }
 
-.na-rules-table tr:hover td { background: rgba(59, 130, 246, 0.04); }
+.na-rules-table tr:hover td { background: rgba(74, 138, 232, 0.04); }
 
 .na-threshold-highlight {
   font-weight: 600;
@@ -678,7 +678,7 @@ h2.na-card-title .na-card-icon {
 .na-rule-form-title {
   font-size: 0.85rem;
   font-weight: 600;
-  color: #60a5fa;
+  color: #4a8ae8;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -689,9 +689,9 @@ h2.na-card-title .na-card-icon {
   gap: 1rem;
   margin-top: 1rem;
   padding: 1rem;
-  border: 1px solid rgba(96,165,250,0.18);
+  border: 1px solid rgba(74, 138, 232,0.18);
   border-radius: 10px;
-  background: rgba(59,130,246,0.04);
+  background: rgba(74, 138, 232,0.04);
 }
 
 .na-rule-builder .full { grid-column: 1 / -1; }
@@ -710,7 +710,7 @@ h2.na-card-title .na-card-icon {
   padding: 0.45rem 0.6rem;
   border-radius: var(--na-radius-sm);
   border: 1px solid var(--na-glass-border);
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(21, 21, 21, 0.5);
   color: var(--na-text);
   font-size: 0.9rem;
 }
@@ -721,7 +721,7 @@ h2.na-card-title .na-card-icon {
 
 /* ── Section 5: Live Metrics ───────────────────────────────────────────── */
 .na-live-panel {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(21, 21, 21, 0.6);
   border: 1px solid var(--na-glass-border);
   border-radius: var(--na-radius);
   padding: var(--na-spacing);
@@ -744,7 +744,7 @@ h2.na-card-title .na-card-icon {
 .na-live-table td {
   padding: 0.5rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(255, 255, 255,0.06);
 }
 
 .na-live-table th {
@@ -755,7 +755,7 @@ h2.na-card-title .na-card-icon {
   letter-spacing: 0.04em;
 }
 
-.na-status-healthy { color: #4ade80; font-weight: 500; }
+.na-status-healthy { color: #4a8ae8; font-weight: 500; }
 .na-status-warning { color: #fbbf24; font-weight: 500; }
 .na-status-critical { color: #f87171; font-weight: 500; }
 
@@ -769,12 +769,12 @@ h2.na-card-title .na-card-icon {
   border-radius: 6px;
 }
 
-.na-status-badge.healthy { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+.na-status-badge.healthy { background: rgba(74, 138, 232, 0.2); color: #4a8ae8; }
 .na-status-badge.warning { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
 .na-status-badge.critical { background: rgba(248, 113, 113, 0.2); color: #f87171; }
 
 .na-status-badge-dot { width: 6px; height: 6px; border-radius: 50%; }
-.na-status-badge.healthy .na-status-badge-dot { background: #4ade80; }
+.na-status-badge.healthy .na-status-badge-dot { background: #4a8ae8; }
 .na-status-badge.warning .na-status-badge-dot { background: #fbbf24; }
 .na-status-badge.critical .na-status-badge-dot { background: #f87171; }
 
@@ -802,7 +802,7 @@ h2.na-card-title .na-card-icon {
 .na-live-panel .extensions-metrics-table td {
   padding: 0.5rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(255, 255, 255,0.06);
 }
 .na-live-panel .extensions-metrics-table th {
   font-weight: 600;
@@ -830,8 +830,8 @@ h2.na-card-title .na-card-icon {
   font-weight: 600;
   padding: 0.2rem 0.5rem;
   border-radius: 6px;
-  background: rgba(34, 197, 94, 0.2);
-  color: #4ade80;
+  background: rgba(74, 138, 232, 0.2);
+  color: #4a8ae8;
 }
 
 /* ── Drawer field styles ─────────────────────────────────────── */
@@ -860,8 +860,8 @@ h2.na-card-title .na-card-icon {
 .na-drawer-input {
   width: 100%;
   padding: 0.6rem 0.85rem;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255, 255, 255,0.04);
+  border: 1px solid rgba(255, 255, 255,0.1);
   border-radius: 8px;
   color: var(--na-text);
   font-size: 0.9rem;
@@ -872,7 +872,7 @@ h2.na-card-title .na-card-icon {
 .na-drawer-select:focus,
 .na-drawer-input:focus {
   border-color: var(--na-neon);
-  background: rgba(59,130,246,0.06);
+  background: rgba(74, 138, 232,0.06);
 }
 
 .na-drawer-hint {
@@ -884,8 +884,8 @@ h2.na-card-title .na-card-icon {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #60a5fa;
-  border-bottom: 1px solid rgba(59,130,246,0.18);
+  color: #4a8ae8;
+  border-bottom: 1px solid rgba(74, 138, 232,0.18);
   padding-bottom: 0.35rem;
   margin-bottom: 0.1rem;
 }
@@ -903,8 +903,8 @@ h2.na-card-title .na-card-icon {
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.65rem;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255, 255, 255,0.04);
+  border: 1px solid rgba(255, 255, 255,0.08);
   border-radius: 8px;
   font-size: 0.82rem;
   color: var(--na-text);
@@ -937,8 +937,8 @@ h2.na-card-title .na-card-icon {
   right: -460px;
   width: 460px;
   height: 100vh;
-  background: linear-gradient(160deg, rgba(15, 23, 42, 0.99) 0%, rgba(10, 15, 30, 0.98) 100%);
-  border-left: 1px solid rgba(59, 130, 246, 0.18);
+  background: linear-gradient(160deg, rgba(21, 21, 21, 0.99) 0%, rgba(14, 14, 14, 0.98) 100%);
+  border-left: 1px solid rgba(74, 138, 232, 0.18);
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.55);
   padding: 1.75rem 1.5rem 1.5rem;
   overflow-y: auto;
@@ -962,7 +962,7 @@ h2.na-card-title .na-card-icon {
 .drawer-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #e5e7eb;
+  color: #e8e8e8;
   margin-bottom: 0.2rem;
 }
 
@@ -980,7 +980,7 @@ h2.na-card-title .na-card-icon {
 .drawer-footer {
   position: sticky;
   bottom: 0;
-  background: linear-gradient(180deg, transparent 0%, rgba(10, 15, 30, 0.95) 40%);
+  background: linear-gradient(180deg, transparent 0%, rgba(14, 14, 14, 0.95) 40%);
   padding: 1rem 0 0.25rem;
   display: flex;
   gap: 0.5rem;

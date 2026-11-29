@@ -26,9 +26,10 @@ const DEFAULT_THRESHOLDS: HealthThresholds = {
 
 interface SystemHealthProps {
     metrics?: MetricsResponse | null;
+    eventsPerSecond?: number | null;
 }
 
-export function SystemHealth({ metrics }: SystemHealthProps = {}) {
+export function SystemHealth({ metrics, eventsPerSecond }: SystemHealthProps = {}) {
     const [schedMetrics, setSchedMetrics] = useState<any>(null);
     const [showThresholds, setShowThresholds] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -85,7 +86,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
         
         // If no data, show as unknown/warning
         if (!hasDNSData && !hasTCPData && !hasSchedData) {
-            return { status: 'warning', label: 'No Data', color: '#94a3b8' };
+            return { status: 'warning', label: 'No Data', color: 'var(--ke-text-3)' };
         }
         
         // Evaluate DNS health using custom thresholds
@@ -139,22 +140,22 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
         // Overall health is worst of DNS, TCP, and CPU Scheduling
         // Priority: critical > warning > good > excellent
         if (dnsHealth === 'critical' || tcpHealth === 'critical' || schedHealth === 'critical') {
-            return { status: 'critical', label: 'Critical', color: '#ef4444' };
+            return { status: 'critical', label: 'Critical', color: 'var(--ke-crit-t)' };
         }
         if (dnsHealth === 'warning' || tcpHealth === 'warning' || schedHealth === 'warning') {
-            return { status: 'warning', label: 'Warning', color: '#f59e0b' };
+            return { status: 'warning', label: 'Warning', color: 'var(--ke-warn-t)' };
         }
         if (dnsHealth === 'good' || tcpHealth === 'good' || schedHealth === 'good') {
-            return { status: 'good', label: 'Good', color: '#3b82f6' };
+            return { status: 'good', label: 'Good', color: 'var(--ke-info-t)' };
         }
         
-        return { status: 'excellent', label: 'Excellent', color: '#10b981' };
+        return { status: 'excellent', label: 'Excellent', color: 'var(--ke-good-t)' };
     };
 
     const health = getHealthStatus();
     const tcpEvents = metrics.tcp ? metrics.tcp.total_events : 0;
     const totalEvents = metrics.dns.total_events + tcpEvents;
-    const eventRate = totalEvents > 0 ? (totalEvents / 60).toFixed(1) : '0';
+    const eventRate = eventsPerSecond == null ? '—' : eventsPerSecond.toFixed(1);
 
     const nodeName = metrics.node_name || 'Current Node';
     const nodePodsCount = metrics.dns.pods ? Object.keys(metrics.dns.pods).length : 0;
@@ -165,7 +166,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                 <div className="health-header">
                     <div>
                         <h3>Node Health</h3>
-                        <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--ke-text-3)', marginTop: '0.25rem' }}>
                             {nodeName} • {nodePodsCount} Pod{nodePodsCount !== 1 ? 's' : ''} on this node
                         </p>
                     </div>
@@ -188,7 +189,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                         >
                             <FiSettings size={16} />
                         </button>
-                        <div className={`health-badge ${health.status}`} style={{ backgroundColor: health.color + '20', borderColor: health.color, color: health.color }}>
+                        <div className={`health-badge ${health.status}`} style={{ backgroundColor: 'transparent', borderColor: health.color, color: health.color }}>
                             {health.label}
                         </div>
                     </div>
@@ -201,10 +202,10 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                 const dnsMs = metrics.dns.avg_latency_us / 1000;
                                 const dnsStatus = dnsMs >= 50 ? 'critical' : dnsMs >= 10 ? 'warning' : dnsMs >= 5 ? 'good' : 'excellent';
                                 const statusColors = {
-                                    excellent: '#10b981',
-                                    good: '#3b82f6',
-                                    warning: '#f59e0b',
-                                    critical: '#ef4444'
+                                    excellent: 'var(--ke-good-t)',
+                                    good: 'var(--ke-info-t)',
+                                    warning: 'var(--ke-warn-t)',
+                                    critical: 'var(--ke-crit-t)'
                                 };
                                 return (
                                     <span style={{ color: statusColors[dnsStatus] }}>
@@ -223,10 +224,10 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                         const srttMs = metrics.tcp.last_srtt_us / 1000;
                                         const srttStatus = srttMs >= 500 ? 'critical' : srttMs >= 100 ? 'warning' : srttMs >= 50 ? 'good' : 'excellent';
                                         const statusColors = {
-                                            excellent: '#10b981',
-                                            good: '#3b82f6',
-                                            warning: '#f59e0b',
-                                            critical: '#ef4444'
+                                            excellent: 'var(--ke-good-t)',
+                                            good: 'var(--ke-info-t)',
+                                            warning: 'var(--ke-warn-t)',
+                                            critical: 'var(--ke-crit-t)'
                                         };
                                         return (
                                             <span style={{ color: statusColors[srttStatus] }}>
@@ -244,7 +245,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                         const loss = metrics.tcp.packet_loss || 0;
                                         const badHS = metrics.tcp.bad_handshakes || 0;
                                         const totalIssues = retrans + loss + badHS;
-                                        const issueColor = totalIssues === 0 ? '#10b981' : totalIssues > 10 ? '#ef4444' : '#f59e0b';
+                                        const issueColor = totalIssues === 0 ? 'var(--ke-good-t)' : totalIssues > 10 ? 'var(--ke-crit-t)' : 'var(--ke-warn-t)';
                                         return (
                                             <span style={{ color: issueColor }}>
                                                 Retrans: {retrans} | Loss: {loss} | Bad HS: {badHS}
@@ -264,10 +265,10 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                         const runQueueMs = (schedMetrics.node_metrics.avg_runqueue_latency_us || 0) / 1000;
                                         const schedStatus = runQueueMs >= 50 ? 'critical' : runQueueMs >= 10 ? 'warning' : runQueueMs >= 5 ? 'good' : 'excellent';
                                         const statusColors = {
-                                            excellent: '#10b981',
-                                            good: '#3b82f6',
-                                            warning: '#f59e0b',
-                                            critical: '#ef4444'
+                                            excellent: 'var(--ke-good-t)',
+                                            good: 'var(--ke-info-t)',
+                                            warning: 'var(--ke-warn-t)',
+                                            critical: 'var(--ke-crit-t)'
                                         };
                                         return (
                                             <span style={{ color: statusColors[schedStatus] }}>
@@ -282,7 +283,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                 <span className="health-value">
                                     {(() => {
                                         const starvation = schedMetrics.node_metrics.cpu_starvation_count || 0;
-                                        const starvationColor = starvation === 0 ? '#10b981' : starvation > 20 ? '#ef4444' : starvation > 5 ? '#f59e0b' : '#3b82f6';
+                                        const starvationColor = starvation === 0 ? 'var(--ke-good-t)' : starvation > 20 ? 'var(--ke-crit-t)' : starvation > 5 ? 'var(--ke-warn-t)' : 'var(--ke-info-t)';
                                         return (
                                             <span style={{ color: starvationColor }}>
                                                 {starvation} events
@@ -299,7 +300,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                 {(showThresholds || isEditing) && (
                     <div className="threshold-info-panel">
                         <div className="threshold-info-header">
-                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--ke-text-2)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                 {isEditing ? 'Edit Health Criteria' : 'Health Criteria'}
                             </span>
                             {isEditing && (
@@ -324,7 +325,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                     {isEditing ? (
                                         <>
                                             <div className="threshold-edit-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#10b981' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-good-t)' }}></span>
                                                 <span className="threshold-info-label">Excellent &lt;</span>
                                                 <input 
                                                     type="number" 
@@ -334,7 +335,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                                 />
                                             </div>
                                             <div className="threshold-edit-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#3b82f6' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-info-t)' }}></span>
                                                 <span className="threshold-info-label">Good &lt;</span>
                                                 <input 
                                                     type="number" 
@@ -344,7 +345,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                                 />
                                             </div>
                                             <div className="threshold-edit-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#f59e0b' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-warn-t)' }}></span>
                                                 <span className="threshold-info-label">Warning &lt;</span>
                                                 <input 
                                                     type="number" 
@@ -354,7 +355,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                                 />
                                             </div>
                                             <div className="threshold-edit-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#ef4444' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-crit-t)' }}></span>
                                                 <span className="threshold-info-label">Critical ≥</span>
                                                 <input 
                                                     type="number" 
@@ -367,22 +368,22 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                     ) : (
                                         <>
                                             <div className="threshold-info-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#10b981' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-good-t)' }}></span>
                                                 <span className="threshold-info-label">Excellent:</span>
                                                 <span className="threshold-info-value">&lt; {thresholds.dns.excellent}ms</span>
                                             </div>
                                             <div className="threshold-info-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#3b82f6' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-info-t)' }}></span>
                                                 <span className="threshold-info-label">Good:</span>
                                                 <span className="threshold-info-value">{thresholds.dns.excellent}-{thresholds.dns.good}ms</span>
                                             </div>
                                             <div className="threshold-info-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#f59e0b' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-warn-t)' }}></span>
                                                 <span className="threshold-info-label">Warning:</span>
                                                 <span className="threshold-info-value">{thresholds.dns.good}-{thresholds.dns.warning}ms</span>
                                             </div>
                                             <div className="threshold-info-item">
-                                                <span className="threshold-dot" style={{ backgroundColor: '#ef4444' }}></span>
+                                                <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-crit-t)' }}></span>
                                                 <span className="threshold-info-label">Critical:</span>
                                                 <span className="threshold-info-value">≥ {thresholds.dns.critical}ms</span>
                                             </div>
@@ -397,22 +398,22 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                     <div className="threshold-info-title">TCP SRTT</div>
                                     <div className="threshold-info-items">
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#10b981' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-good-t)' }}></span>
                                             <span className="threshold-info-label">Excellent:</span>
                                             <span className="threshold-info-value">&lt; 50ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#3b82f6' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-info-t)' }}></span>
                                             <span className="threshold-info-label">Good:</span>
                                             <span className="threshold-info-value">50-100ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#f59e0b' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-warn-t)' }}></span>
                                             <span className="threshold-info-label">Warning:</span>
                                             <span className="threshold-info-value">100-500ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#ef4444' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-crit-t)' }}></span>
                                             <span className="threshold-info-label">Critical:</span>
                                             <span className="threshold-info-value">≥ 500ms</span>
                                         </div>
@@ -426,22 +427,22 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                     <div className="threshold-info-title">Run Queue Latency</div>
                                     <div className="threshold-info-items">
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#10b981' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-good-t)' }}></span>
                                             <span className="threshold-info-label">Excellent:</span>
                                             <span className="threshold-info-value">&lt; 5ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#3b82f6' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-info-t)' }}></span>
                                             <span className="threshold-info-label">Good:</span>
                                             <span className="threshold-info-value">5-10ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#f59e0b' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-warn-t)' }}></span>
                                             <span className="threshold-info-label">Warning:</span>
                                             <span className="threshold-info-value">10-50ms</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#ef4444' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-crit-t)' }}></span>
                                             <span className="threshold-info-label">Critical:</span>
                                             <span className="threshold-info-value">≥ 50ms</span>
                                         </div>
@@ -476,22 +477,22 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                                     <div className="threshold-info-title">CPU Starvation</div>
                                     <div className="threshold-info-items">
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#10b981' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-good-t)' }}></span>
                                             <span className="threshold-info-label">Excellent:</span>
                                             <span className="threshold-info-value">0 events</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#3b82f6' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-info-t)' }}></span>
                                             <span className="threshold-info-label">Good:</span>
                                             <span className="threshold-info-value">1-5 events</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#f59e0b' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-warn-t)' }}></span>
                                             <span className="threshold-info-label">Warning:</span>
                                             <span className="threshold-info-value">6-20 events</span>
                                         </div>
                                         <div className="threshold-info-item">
-                                            <span className="threshold-dot" style={{ backgroundColor: '#ef4444' }}></span>
+                                            <span className="threshold-dot" style={{ backgroundColor: 'var(--ke-crit-t)' }}></span>
                                             <span className="threshold-info-label">Critical:</span>
                                             <span className="threshold-info-value">&gt; 20 events</span>
                                         </div>
@@ -510,12 +511,12 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
             <div className="health-card">
                 <div className="health-header">
                     <h3>Event Rate</h3>
-                    <span style={{ fontSize: '0.7rem', color: '#71717a' }}>Real-time</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--ke-text-3)' }}>Real-time</span>
                 </div>
                 <div className="health-metrics">
                     <div className="health-metric">
-                        <span className="health-label">Events/Min</span>
-                        <span className="health-value" style={{ color: '#3b82f6' }}>{eventRate}</span>
+                        <span className="health-label">Events/s</span>
+                        <span className="health-value" style={{ color: 'var(--ke-info-t)' }}>{eventRate}</span>
                     </div>
                     <div className="health-metric">
                         <span className="health-label">Total Events</span>
@@ -544,8 +545,8 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                         <div className="health-metric">
                             <span className="health-label">CPU Usage</span>
                             <span className="health-value" style={{ 
-                                color: metrics.node_system.cpu_usage_percent > 80 ? '#ef4444' : 
-                                       metrics.node_system.cpu_usage_percent > 60 ? '#f59e0b' : '#10b981' 
+                                color: metrics.node_system.cpu_usage_percent > 80 ? 'var(--ke-crit-t)' : 
+                                       metrics.node_system.cpu_usage_percent > 60 ? 'var(--ke-warn-t)' : 'var(--ke-good-t)' 
                             }}>
                                 {metrics.node_system.cpu_usage_percent.toFixed(1)}%
                             </span>
@@ -553,8 +554,8 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                         <div className="health-metric">
                             <span className="health-label">Memory Usage</span>
                             <span className="health-value" style={{ 
-                                color: metrics.node_system.memory_usage_percent > 80 ? '#ef4444' : 
-                                       metrics.node_system.memory_usage_percent > 60 ? '#f59e0b' : '#10b981',
+                                color: metrics.node_system.memory_usage_percent > 80 ? 'var(--ke-crit-t)' : 
+                                       metrics.node_system.memory_usage_percent > 60 ? 'var(--ke-warn-t)' : 'var(--ke-good-t)',
                                 fontSize: '0.95rem'
                             }}>
                                 {metrics.node_system.memory_usage_percent.toFixed(1)}%
@@ -562,7 +563,7 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                         </div>
                         <div className="health-metric">
                             <span className="health-label">Memory</span>
-                            <span className="health-value" style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>
+                            <span className="health-value" style={{ fontSize: '0.85rem', color: 'var(--ke-text-2)' }}>
                                 {metrics.node_system.memory_used_mb.toLocaleString()} / {metrics.node_system.memory_total_mb.toLocaleString()} MB
                             </span>
                         </div>
@@ -586,8 +587,8 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                             <div className="health-metric">
                                 <span className="health-label">Retransmissions</span>
                                 <span className="health-value" style={{ 
-                                    color: (metrics.tcp.retransmissions || 0) > 10 ? '#ef4444' : 
-                                           (metrics.tcp.retransmissions || 0) > 0 ? '#f59e0b' : '#10b981',
+                                    color: (metrics.tcp.retransmissions || 0) > 10 ? 'var(--ke-crit-t)' : 
+                                           (metrics.tcp.retransmissions || 0) > 0 ? 'var(--ke-warn-t)' : 'var(--ke-good-t)',
                                     fontSize: '1.3rem'
                                 }}>
                                     {metrics.tcp.retransmissions.toLocaleString()}
@@ -596,8 +597,8 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                             <div className="health-metric">
                                 <span className="health-label">Packet Loss</span>
                                 <span className="health-value" style={{ 
-                                    color: (metrics.tcp.packet_loss || 0) > 5 ? '#ef4444' : 
-                                           (metrics.tcp.packet_loss || 0) > 0 ? '#f59e0b' : '#10b981',
+                                    color: (metrics.tcp.packet_loss || 0) > 5 ? 'var(--ke-crit-t)' : 
+                                           (metrics.tcp.packet_loss || 0) > 0 ? 'var(--ke-warn-t)' : 'var(--ke-good-t)',
                                     fontSize: '1.3rem'
                                 }}>
                                     {metrics.tcp.packet_loss.toLocaleString()}
@@ -606,8 +607,8 @@ export function SystemHealth({ metrics }: SystemHealthProps = {}) {
                             <div className="health-metric">
                                 <span className="health-label">Bad Handshakes</span>
                                 <span className="health-value" style={{ 
-                                    color: (metrics.tcp.bad_handshakes || 0) > 5 ? '#ef4444' : 
-                                           (metrics.tcp.bad_handshakes || 0) > 0 ? '#f59e0b' : '#10b981',
+                                    color: (metrics.tcp.bad_handshakes || 0) > 5 ? 'var(--ke-crit-t)' : 
+                                           (metrics.tcp.bad_handshakes || 0) > 0 ? 'var(--ke-warn-t)' : 'var(--ke-good-t)',
                                     fontSize: '1.3rem'
                                 }}>
                                     {metrics.tcp.bad_handshakes.toLocaleString()}

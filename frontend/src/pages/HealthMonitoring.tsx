@@ -9,6 +9,9 @@ import { healthService } from "../services/health";
 import { metricsConfigService } from "../services/metricsConfig";
 import { api } from "../services/api";
 import { FiRefreshCw, FiAlertTriangle } from "react-icons/fi";
+import { Donut, Panel, Pill, StatTile } from "../components/ui";
+import { STATUS, SERIES } from "../components/ui/palette";
+import { fmtInt } from "../lib/format";
 import "./HealthMonitoring.css";
 
 export const HealthMonitoring: React.FC = () => {
@@ -503,49 +506,67 @@ export const HealthMonitoring: React.FC = () => {
     );
   };
 
-  // Render stats cards with compact size
+  // Summary tiles, distribution charts and one card per node
   const renderStatsCards = () => {
     if (!healthStats) return null;
+    const alerts = healthData?.alerts ?? [];
+    const bySource = (src: string) =>
+      alerts.filter((a) => a.source === src).length;
+    const nodeEntries = Object.entries(healthData?.nodes ?? {}).sort((a, b) =>
+      a[0].localeCompare(b[0]),
+    );
+    const bySeverity = (sev: string) =>
+      alerts.filter((a) => a.severity === sev).length;
 
     return (
-      <div className="compact-stats">
-        <div className="mini-stat">
-          <div className="mini-stat-value">{healthStats.totalPods}</div>
-          <div className="mini-stat-label">Total Pods</div>
-          <div className="mini-stat-sub">
-            {healthStats.healthyPods}✓ {healthStats.unhealthyPods}✕
-          </div>
+      <div className="ke-grid">
+        <StatTile span={3} label="Pods" value={healthStats.totalPods} format={fmtInt} sub={`${healthStats.healthyPods} healthy, ${healthStats.unhealthyPods} unhealthy, ${healthStats.unknownPods} unknown`} />
+        <StatTile span={3} label="Nodes" value={healthStats.totalNodes} format={fmtInt} sub={`${healthStats.healthyNodes} healthy, ${healthStats.unhealthyNodes} unhealthy`} />
+        <StatTile span={3} label="Alerts" value={healthStats.criticalAlerts + healthStats.warningAlerts} format={fmtInt} status={healthStats.criticalAlerts > 0 ? "critical" : healthStats.warningAlerts > 0 ? "warning" : "good"} sub={`${healthStats.criticalAlerts} critical, ${healthStats.warningAlerts} warning`} />
+        <div className="ke-tile" style={{ "--span": 3, "--accent": isConnected ? STATUS.good : STATUS.critical } as React.CSSProperties}>
+          <div className="ke-tile-top"><span className="ke-tile-label">Health stream</span></div>
+          <div className="ke-tile-value">{isConnected ? "Live" : "Offline"}</div>
+          <div className="ke-tile-sub"><Pill status={isConnected ? "good" : "critical"}>{isConnected ? "Connected" : "Reconnecting"}</Pill></div>
         </div>
 
-        <div className="mini-stat">
-          <div className="mini-stat-value">{healthStats.totalNodes}</div>
-          <div className="mini-stat-label">Nodes</div>
-          <div className="mini-stat-sub">
-            {healthStats.healthyNodes}✓ {healthStats.unhealthyNodes}✕
-          </div>
-        </div>
+        <Panel title="Pod health" span={4}>
+          <Donut label="Pods by health" center={<><b>{healthStats.totalPods}</b><span>pods</span></>} parts={[
+            { label: "Healthy", value: healthStats.healthyPods, color: STATUS.good },
+            { label: "Unhealthy", value: healthStats.unhealthyPods, color: STATUS.critical },
+            { label: "Unknown", value: healthStats.unknownPods, color: STATUS.idle },
+          ]} />
+        </Panel>
+        <Panel title="Alerts by severity" span={4}>
+          <Donut label="Alerts by severity" center={<><b>{alerts.length}</b><span>alerts</span></>} parts={[
+            { label: "Critical", value: bySeverity("critical"), color: STATUS.critical },
+            { label: "Warning", value: bySeverity("warning"), color: STATUS.warning },
+            { label: "Info", value: bySeverity("info"), color: STATUS.idle },
+          ]} />
+        </Panel>
+        <Panel title="Alerts by source" span={4}>
+          <Donut label="Alerts by source" center={<><b>{alerts.length}</b><span>alerts</span></>} parts={[
+            { label: "Pods", value: bySource("pod"), color: SERIES[0] },
+            { label: "Nodes", value: bySource("node"), color: SERIES[2] },
+          ]} />
+        </Panel>
 
-        <div className="mini-stat">
-          <div className="mini-stat-value">
-            {healthStats.criticalAlerts + healthStats.warningAlerts}
-          </div>
-          <div className="mini-stat-label">Alerts</div>
-          <div className="mini-stat-sub">
-            {healthStats.criticalAlerts} Critical
-          </div>
-        </div>
-
-        <div className="mini-stat">
-          <div
-            className={`mini-stat-value status-${isConnected ? "connected" : "disconnected"}`}
-          >
-            {isConnected ? "◉" : "○"}
-          </div>
-          <div className="mini-stat-label">Status</div>
-          <div className="mini-stat-sub">
-            {isConnected ? "Live" : "Offline"}
-          </div>
-        </div>
+        {nodeEntries.map(([name, n]) => (
+          <button key={name} type="button" className={`ke-panel ke-nodecard ${selectedNode === name ? "active" : ""}`} style={{ "--span": nodeEntries.length <= 2 ? 6 : 4 } as React.CSSProperties} onClick={() => setSelectedNode(selectedNode === name ? "all" : name)} title="Filter pods by this node">
+            <div className="ke-nodecard-head">
+              <div><b>{n.node_name || name}</b><span>{n.node_ip}</span></div>
+              <Pill status={!n.healthy ? "critical" : n.status === "healthy" ? "good" : "warning"}>{n.status}</Pill>
+            </div>
+            <div className="ke-nodecard-body">
+              <div><span>Score</span><b>{n.health_score ?? "—"}</b></div>
+              <div><span>Healthy pods</span><b>{n.healthy_pods} / {n.total_pods}</b></div>
+              <div><span>Unhealthy</span><b>{n.unhealthy_pods}</b></div>
+              <div><span>Unknown</span><b>{n.unknown_pods}</b></div>
+            </div>
+            {(n.health_reasons?.length ?? 0) > 0 && (
+              <ul className="ke-reasons">{n.health_reasons!.map((r) => (<li key={r}>{r}</li>))}</ul>
+            )}
+          </button>
+        ))}
       </div>
     );
   };
@@ -553,7 +574,6 @@ export const HealthMonitoring: React.FC = () => {
   // Render pod item
   const renderPodItem = (podData: { pod: PodHealth; node: string }) => {
     const { pod, node } = podData;
-    const healthIcon = healthService.getHealthIcon(pod.healthy);
     const healthColor = healthService.getHealthColor(pod.healthy);
     const key = `${pod.namespace}/${pod.name}`;
     const isLoading = restartLoading.has(key);
@@ -571,7 +591,7 @@ export const HealthMonitoring: React.FC = () => {
         className={`pod-item-compact${isDown ? " pod-item-down" : ""}`}
       >
         <div className="pod-compact-left">
-          <span className="pod-health-icon">{isDown ? "💀" : healthIcon}</span>
+          <span className="pod-health-icon"><i className={`ke-hdot ${pod.healthy && !isDown ? "live" : ""}`} style={{ background: isDown ? STATUS.critical : healthColor }} title={isDown ? "Down" : pod.healthy ? "Healthy" : "Unhealthy"} /></span>
           <div>
             <div className="pod-compact-name">{pod.name}</div>
             <div className="pod-compact-meta">
@@ -629,7 +649,8 @@ export const HealthMonitoring: React.FC = () => {
       {/* Header with Controls */}
       <div className="health-header-compact">
         <div className="header-left">
-          <h1 className="page-title">Cluster Health</h1>
+          <h1 className="page-title">Health</h1>
+          <p className="page-subtitle">Node and pod health with live alerts</p>
         </div>
         <div className="header-right">
           <select
@@ -729,7 +750,7 @@ export const HealthMonitoring: React.FC = () => {
           </div>
 
           {recentAlerts.length === 0 ? (
-            <div className="no-alerts-msg">✓ All systems operational</div>
+            <div className="no-alerts-msg">No active alerts</div>
           ) : (
             <div className="alerts-list-compact">
               {recentAlerts.slice(0, 12).map((alert, idx) => (
@@ -767,21 +788,21 @@ export const HealthMonitoring: React.FC = () => {
             </div>
             <p
               style={{
-                color: "#cbd5e1",
+                color: "#d6d6d6",
                 lineHeight: 1.6,
                 margin: "1rem 0 1.5rem",
               }}
             >
               Delete{" "}
-              <strong style={{ color: "#f8fafc" }}>
+              <strong style={{ color: "#fafafa" }}>
                 {confirmPod.pod.name}
               </strong>{" "}
               in namespace{" "}
-              <strong style={{ color: "#f8fafc" }}>
+              <strong style={{ color: "#fafafa" }}>
                 {confirmPod.pod.namespace}
               </strong>{" "}
               on node{" "}
-              <strong style={{ color: "#f8fafc" }}>{confirmPod.node}</strong>?{" "}
+              <strong style={{ color: "#fafafa" }}>{confirmPod.node}</strong>?{" "}
               Kubernetes will recreate it automatically if managed by a
               controller.
             </p>

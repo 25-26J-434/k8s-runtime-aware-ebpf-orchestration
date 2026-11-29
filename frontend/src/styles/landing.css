@@ -1,0 +1,51 @@
+/* Landing page: black and yellow. */
+.kl { --y: #ffcf24; min-height: 100vh; display: flex; flex-direction: column; background: #050505; color: #f2f2f2; font-family: "Geist Variable", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.55; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; color-scheme: dark; overflow-x: hidden; }
+.kl main { flex: 1; }
+.kl a { color: inherit; text-decoration: none; }
+.kl a:focus-visible { outline: 2px solid var(--y); outline-offset: 3px; }
+.kl-head { display: flex; align-items: center; gap: 32px; padding: 18px clamp(20px, 5vw, 80px); position: sticky; top: 0; z-index: 10; background: rgba(5, 5, 5, .88); border-bottom: 1px solid #1c1c1c; }
+.kl-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; }
+.kl-head nav { display: flex; gap: 26px; margin: 0 auto; font-size: 14px; color: #a8a8a8; }
+.kl-head nav a:hover { color: var(--y); }
+.kl-btn { display: inline-flex; align-items: center; gap: 9px; padding: 10px 18px; border: 1px solid #3a3a3a; border-radius: 6px; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .15s, border-color .15s; }
+.kl-btn:hover { border-color: var(--y); }
+.kl a.kl-btn.solid { background: var(--y); border-color: var(--y); color: #0a0a0a; font-weight: 600; }
+.kl a.kl-btn.solid:hover { background: #ffdb57; }
+.kl-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 20px; min-height: min(660px, calc(100vh - 210px)); padding: 24px clamp(20px, 5vw, 80px); }
+.kl-hero h1 { font-size: clamp(38px, 4.6vw, 70px); font-weight: 600; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
+.kl-hero p { margin: 22px 0 30px; max-width: 54ch; color: #b0b0b0; font-size: 17px; }
+.kl-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.kl-actions .kl-btn { padding: 12px 22px; font-size: 15px; }
+.kl-eye { width: 100%; height: clamp(320px, 46vw, 640px); display: block; }
+.kl-live { border-block: 1px solid #1c1c1c; padding: 22px clamp(20px, 5vw, 80px); display: flex; align-items: center; gap: 24px 56px; flex-wrap: wrap; }
+.kl-state { display: flex; align-items: center; gap: 11px; font-size: 14px; color: #b0b0b0; }
+.kl-state i { width: 9px; height: 9px; border-radius: 50%; background: #4a4a4a; }
+.kl-state i.on { background: var(--y); animation: kl-pulse 2s infinite; }
+@keyframes kl-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 207, 36, .5); } 70%, 100% { box-shadow: 0 0 0 10px rgba(255, 207, 36, 0); } }
+.kl-live dl { display: flex; gap: 20px 52px; flex-wrap: wrap; margin-left: auto; }
+.kl-live dt { font-size: 13px; color: #8f8f8f; }
+.kl-live dd { font-size: 25px; font-weight: 500; letter-spacing: -.02em; line-height: 1.3; }
+.kl-areas { padding: 72px clamp(20px, 5vw, 80px) 80px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 32px 60px; }
+.kl-areas h2 { font-size: clamp(26px, 2.6vw, 38px); font-weight: 600; letter-spacing: -.03em; line-height: 1.12; text-wrap: balance; }
+.kl-areas ul { list-style: none; border-top: 1px solid #262626; }
+.kl-areas li { border-bottom: 1px solid #262626; }
+.kl-areas li a { display: grid; grid-template-columns: 24px 130px 1fr 20px; align-items: center; gap: 16px; padding: 19px 6px; transition: background .15s, padding .2s; }
+.kl-areas li svg { font-size: 18px; color: #8f8f8f; transition: color .15s, transform .2s; }
+.kl-areas li b { font-weight: 600; font-size: 16px; }
+.kl-areas li span { color: #a8a8a8; }
+.kl-areas li a:hover { background: #0e0e0e; padding-left: 14px; }
+.kl-areas li a:hover svg { color: var(--y); }
+.kl-areas li a:hover .kl-go { transform: translateX(4px); }
+.kl-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 22px clamp(20px, 5vw, 80px); border-top: 1px solid #1c1c1c; font-size: 13px; color: #8f8f8f; }
+@media (max-width: 1000px) {
+  .kl-head nav { display: none; }
+  .kl-head > .kl-btn { margin-left: auto; }
+  .kl-hero, .kl-areas { grid-template-columns: 1fr; }
+  .kl-hero { padding-top: 44px; }
+  .kl-live dl { margin-left: 0; }
+}
+@media (max-width: 600px) {
+  .kl-areas li a { grid-template-columns: 22px 1fr 18px; }
+  .kl-areas li span { grid-column: 2; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .kl * { animation: none !important; transition: none !important; } }

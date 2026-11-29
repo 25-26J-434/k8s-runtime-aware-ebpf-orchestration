@@ -6,22 +6,22 @@
 }
 
 .health-card {
-  background: linear-gradient(135deg, rgba(30, 35, 55, 0.8) 0%, rgba(40, 45, 65, 0.6) 100%);
+  background: linear-gradient(135deg, rgba(31, 31, 31, 0.8) 0%, rgba(38, 38, 38, 0.6) 100%);
   backdrop-filter: blur(20px);
   border-radius: 12px;
   padding: 1.25rem;
   box-shadow: 
     0 4px 16px rgba(0, 0, 0, 0.3),
-    0 0 0 1px rgba(59, 130, 246, 0.15);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+    0 0 0 1px rgba(74, 138, 232, 0.15);
+  border: 1px solid rgba(74, 138, 232, 0.2);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .health-card:hover {
   transform: translateY(-2px);
   box-shadow: 
-    0 8px 24px rgba(59, 130, 246, 0.25),
-    0 0 0 1px rgba(59, 130, 246, 0.3);
+    0 8px 24px rgba(74, 138, 232, 0.25),
+    0 0 0 1px rgba(74, 138, 232, 0.3);
 }
 
 .health-header {
@@ -36,7 +36,7 @@
 .health-header h3 {
   font-size: 0.9rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: #d6d6d6;
   text-transform: uppercase;
   letter-spacing: 0.8px;
   margin: 0;
@@ -53,11 +53,11 @@
 }
 
 .threshold-toggle-btn {
-  background: rgba(59, 130, 246, 0.15);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(74, 138, 232, 0.15);
+  border: 1px solid rgba(74, 138, 232, 0.3);
   border-radius: 6px;
   padding: 0.4rem;
-  color: #3b82f6;
+  color: #4a8ae8;
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;
@@ -66,15 +66,15 @@
 }
 
 .threshold-toggle-btn:hover {
-  background: rgba(59, 130, 246, 0.25);
-  border-color: rgba(59, 130, 246, 0.5);
+  background: rgba(74, 138, 232, 0.25);
+  border-color: rgba(74, 138, 232, 0.5);
   transform: scale(1.05);
 }
 
 .threshold-info-panel {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(59, 130, 246, 0.2);
+  border-top: 1px solid rgba(74, 138, 232, 0.2);
   animation: slideDown 0.3s ease;
 }
 
@@ -102,16 +102,16 @@
 }
 
 .threshold-info-section {
-  background: rgba(20, 25, 45, 0.4);
+  background: rgba(23, 23, 23, 0.4);
   border-radius: 8px;
   padding: 0.75rem;
-  border: 1px solid rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(74, 138, 232, 0.1);
 }
 
 .threshold-info-title {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: #d6d6d6;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 0.5rem;
@@ -138,7 +138,7 @@
 }
 
 .threshold-info-label {
-  color: #94a3b8;
+  color: #a6a6a6;
   font-weight: 600;
   min-width: 60px;
 }
@@ -152,11 +152,11 @@
 .threshold-info-note {
   margin-top: 0.75rem;
   padding: 0.5rem;
-  background: rgba(59, 130, 246, 0.1);
+  background: rgba(74, 138, 232, 0.1);
   border-radius: 6px;
-  border-left: 3px solid #3b82f6;
+  border-left: 3px solid #4a8ae8;
   font-size: 0.7rem;
-  color: #94a3b8;
+  color: #a6a6a6;
   display: flex;
   align-items: center;
 }
@@ -180,25 +180,25 @@
 }
 
 .threshold-save-btn {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.3);
-  color: #10b981;
+  background: rgba(74, 138, 232, 0.15);
+  border-color: rgba(74, 138, 232, 0.3);
+  color: #4a8ae8;
 }
 
 .threshold-save-btn:hover {
-  background: rgba(16, 185, 129, 0.25);
-  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(74, 138, 232, 0.25);
+  border-color: rgba(74, 138, 232, 0.5);
 }
 
 .threshold-cancel-btn {
-  background: rgba(148, 163, 184, 0.15);
-  border-color: rgba(148, 163, 184, 0.3);
-  color: #94a3b8;
+  background: rgba(166, 166, 166, 0.15);
+  border-color: rgba(166, 166, 166, 0.3);
+  color: #a6a6a6;
 }
 
 .threshold-cancel-btn:hover {
-  background: rgba(148, 163, 184, 0.25);
-  border-color: rgba(148, 163, 184, 0.5);
+  background: rgba(166, 166, 166, 0.25);
+  border-color: rgba(166, 166, 166, 0.5);
 }
 
 .threshold-reset-btn {
@@ -220,8 +220,8 @@
 }
 
 .threshold-input {
-  background: rgba(30, 35, 55, 0.8);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(31, 31, 31, 0.8);
+  border: 1px solid rgba(74, 138, 232, 0.3);
   border-radius: 4px;
   padding: 0.25rem 0.5rem;
   color: #e4e4e7;
@@ -233,8 +233,8 @@
 
 .threshold-input:focus {
   outline: none;
-  border-color: rgba(59, 130, 246, 0.6);
-  background: rgba(30, 35, 55, 1);
+  border-color: rgba(74, 138, 232, 0.6);
+  background: rgba(31, 31, 31, 1);
 }
 
 .health-metrics {
@@ -252,7 +252,7 @@
 
 .health-label {
   font-size: 0.8rem;
-  color: #94a3b8;
+  color: #a6a6a6;
   font-weight: 600;
 }
 
@@ -277,7 +277,7 @@
 .thresholds-title {
   font-size: 0.75rem;
   font-weight: 700;
-  color: #94a3b8;
+  color: #a6a6a6;
   text-transform: uppercase;
   letter-spacing: 0.8px;
 }
@@ -297,7 +297,7 @@
 .threshold-label {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: #d6d6d6;
   margin-bottom: 0.25rem;
   margin-bottom: 0.3rem;
   text-transform: uppercase;
@@ -310,17 +310,17 @@
   align-items: center;
   padding: 0.4rem 0.6rem;
   border-radius: 6px;
-  background: rgba(20, 25, 45, 0.4);
+  background: rgba(23, 23, 23, 0.4);
   border-left: 3px solid;
   font-size: 0.75rem;
 }
 
 .threshold-item.excellent {
-  border-left-color: #10b981;
+  border-left-color: #4a8ae8;
 }
 
 .threshold-item.good {
-  border-left-color: #3b82f6;
+  border-left-color: #4a8ae8;
 }
 
 .threshold-item.warning {
@@ -338,7 +338,7 @@
 
 .threshold-range {
   font-weight: 600;
-  color: #94a3b8;
+  color: #a6a6a6;
   font-family: 'Monaco', 'Menlo', monospace;
 }
 

@@ -197,7 +197,7 @@ class HealthService {
     }
 
     getHealthColor(healthy: boolean): string {
-        return healthy ? '#22c55e' : '#ef4444';  // green or red
+        return healthy ? '#4a8ae8' : '#ef4444';  // green or red
     }
 
     getHealthIcon(healthy: boolean): string {

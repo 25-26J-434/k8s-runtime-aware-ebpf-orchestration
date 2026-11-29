@@ -1,5 +1,5 @@
-import { Routes, Route } from "react-router-dom";
-import { Navigation } from "./components/Navigation";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { Shell } from "./components/Shell";
 import { Landing } from "./pages/Landing";
 import { Dashboard } from "./pages/Dashboard";
 import { Topology } from "./pages/Topology";
@@ -11,117 +11,30 @@ import { Federation } from "./pages/Federation";
 import { HealthMonitoring } from "./pages/HealthMonitoring";
 import { Extensions } from "./pages/Extensions";
 import "./App.css";
+import "./styles/kernel.css";
+import "./styles/console.css";
+import "./styles/landing.css";
 
 function App() {
   return (
     <Routes>
       <Route
         path="/"
-        element={
-          <div
-            style={{
-              marginLeft: 0,
-              width: "100vw",
-              height: "100vh",
-              position: "fixed",
-              top: 0,
-              left: 0,
-            }}
-          >
-            <Landing />
-          </div>
-        }
+        element={<Landing />}
       />
-      <Route
-        path="/dashboard"
-        element={
-          <div className="app">
-            <Navigation />
-            <Dashboard />
-          </div>
-        }
-      />
-      <Route
-        path="/health"
-        element={
-          <div className="app">
-            <Navigation />
-            <HealthMonitoring />
-          </div>
-        }
-      />
-      <Route
-        path="/topology"
-        element={
-          <div className="app">
-            <Navigation />
-            <Topology />
-          </div>
-        }
-      />
-      <Route
-        path="/routing"
-        element={
-          <div className="app">
-            <Navigation />
-            <Routing />
-          </div>
-        }
-      />
-      <Route
-        path="/scheduling"
-        element={
-          <div className="app">
-            <Navigation />
-            <Scheduling />
-          </div>
-        }
-      />
-      <Route
-        path="/scaling"
-        element={
-          <div className="app">
-            <Navigation />
-            <Scalings />
-          </div>
-        }
-      />
-      <Route
-        path="/deployments"
-        element={
-          <div className="app">
-            <Navigation />
-            <Deployments />
-          </div>
-        }
-      />
-      <Route
-        path="/federation"
-        element={
-          <div className="app">
-            <Navigation />
-            <Federation />
-          </div>
-        }
-      />
-      <Route
-        path="/extensions"
-        element={
-          <div className="app">
-            <Navigation />
-            <Extensions />
-          </div>
-        }
-      />
-      <Route
-        path="/extensions/:name"
-        element={
-          <div className="app">
-            <Navigation />
-            <Extensions />
-          </div>
-        }
-      />
+      <Route element={<Shell />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/routing" element={<Routing />} />
+        <Route path="/scaling" element={<Scalings />} />
+        <Route path="/health" element={<HealthMonitoring />} />
+        <Route path="/extensions" element={<Extensions />} />
+        <Route path="/extensions/:name" element={<Extensions />} />
+        <Route path="/topology" element={<Topology />} />
+        <Route path="/federation" element={<Federation />} />
+        <Route path="/scheduling" element={<Scheduling />} />
+        <Route path="/deployments" element={<Deployments />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }

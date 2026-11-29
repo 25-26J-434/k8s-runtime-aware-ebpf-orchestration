@@ -1,4 +1,5 @@
 import './Page.css';
+import { ScalingSignals } from '../components/ScalingSignals';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ScalingRulesTable } from '../components/ScalingRulesTable';
@@ -312,8 +313,8 @@ export function ScalingRules() {
         <div className="page-container">
             <div className="page-header scaling-header">
                 <div className="page-title-section">
-                    <h1 className="page-title">Scaling Rules Management</h1>
-                    <p className="page-subtitle">Manage autoscaling rules driven by eBPF telemetry</p>
+                    <h1 className="page-title">Scaling</h1>
+                    <p className="page-subtitle">Autoscaling rules driven by eBPF telemetry</p>
                 </div>
                 <div className="scaling-node-picker">
                     <label>Trigger Node (Observed)</label>
@@ -416,6 +417,8 @@ export function ScalingRules() {
                         <div className="overview-subtext">Most used signal.</div>
                     </div>
                 </div>
+
+                <ScalingSignals rules={rules ?? []} deployments={deployments} latestMetrics={latestMetrics} />
 
                 <div className="scaling-grid">
                     <div className="feature-card">

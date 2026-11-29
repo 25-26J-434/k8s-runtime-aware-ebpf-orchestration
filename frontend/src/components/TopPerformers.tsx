@@ -178,7 +178,7 @@ export function TopPerformers({ metrics }: TopPerformersProps = {}) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                         <h3>Top Performers {filter !== 'all' && `(${filter.toUpperCase()})`}</h3>
                         {minMax.min > 0 && minMax.min !== minMax.max && (
-                            <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 600 }}>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--ke-text-3)', fontWeight: 600 }}>
                                 Range: {minMax.min.toFixed(1)} - {minMax.max.toFixed(1)}
                                 {filter === 'dns' ? 'μs' : filter === 'tcp' || filter === 'cpu' || filter === 'disk' ? 'ms' : 'μs'}
                             </span>
@@ -222,7 +222,7 @@ export function TopPerformers({ metrics }: TopPerformersProps = {}) {
                                 </div>
                             ))
                         ) : (
-                            <div style={{ padding: '2rem', textAlign: 'center', color: '#71717a' }}>
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--ke-text-3)' }}>
                                 No pods match the selected filter
                             </div>
                         )}
@@ -233,7 +233,7 @@ export function TopPerformers({ metrics }: TopPerformersProps = {}) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                         <h3>Needs Attention {filter !== 'all' && `(${filter.toUpperCase()})`}</h3>
                         {minMax.min > 0 && minMax.min !== minMax.max && (
-                            <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 600 }}>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--ke-text-3)', fontWeight: 600 }}>
                                 Range: {minMax.min.toFixed(1)} - {minMax.max.toFixed(1)}
                                 {filter === 'dns' ? 'μs' : filter === 'tcp' || filter === 'cpu' || filter === 'disk' ? 'ms' : 'μs'}
                             </span>
@@ -277,7 +277,7 @@ export function TopPerformers({ metrics }: TopPerformersProps = {}) {
                                 </div>
                             ))
                         ) : (
-                            <div style={{ padding: '2rem', textAlign: 'center', color: '#71717a' }}>
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--ke-text-3)' }}>
                                 No pods match the selected filter
                             </div>
                         )}
