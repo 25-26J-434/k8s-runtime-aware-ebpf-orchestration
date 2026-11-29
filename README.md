@@ -109,6 +109,8 @@ This project implements a sidecar-less service mesh architecture for Kubernetes 
 
 ## Install on Your Cluster (Helm)
 
+For complete step-by-step instructions, see the **[Installation Guide](docs/INSTALLATION.md)**.
+
 Kernel Eye is packaged as a Helm chart ([charts/kerneleye](charts/kerneleye)). A single install gives you:
 
 | Component | Kubernetes resource | What it does |
