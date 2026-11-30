@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import type { ScalingRule, MetricType, OperatorType, DeploymentInfo, ScalingAction } from '../types/scaling';
 import type { Pod } from '../types/api';
 import { api } from '../services/api';
+import { isLatency, thresholdFromInput, thresholdToInput } from '../lib/scalingUnits';
+import { scalingMetricLabel } from './ScalingSignals';
 
 interface NodeScope {
     name: string;
@@ -27,10 +29,11 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
     const [deployment, setDeployment] = useState(initial.deployment || '');
     const [metric, setMetric] = useState<MetricType>(initial.metric || 'dns_latency');
     const [operator, setOperator] = useState<OperatorType>(initial.operator || '>');
-    const [threshold, setThreshold] = useState<number>(initial.threshold ?? 0);
+    const [thresholdText, setThresholdText] = useState<string>(initial.threshold !== undefined ? thresholdToInput(initial.metric || 'dns_latency', initial.threshold) : '100');
+    const threshold = thresholdFromInput(metric, thresholdText);
     const [step, setStep] = useState<number>(initial.step ?? 1);
     const [minReplicas, setMinReplicas] = useState<number>(initial.minReplicas ?? 1);
-    const [maxReplicas, setMaxReplicas] = useState<number>(initial.maxReplicas ?? 1);
+    const [maxReplicas, setMaxReplicas] = useState<number>(initial.maxReplicas ?? 3);
     const [action, setAction] = useState<ScalingAction>(initial.action || 'scale_up');
     const [enabled, setEnabled] = useState<boolean>(initial.enabled ?? true);
     const [submitting, setSubmitting] = useState(false);
@@ -43,31 +46,31 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
             label: 'DNS Latency',
             unit: 'ms',
             description: 'Average DNS lookup latency observed across selected pods.',
-            typical: '15-120ms',
+            typical: 'below 10 ms inside a cluster',
         },
         rtt: {
             label: 'Round Trip Time',
             unit: 'ms',
-            description: 'TCP round-trip time for service traffic.',
-            typical: '5-90ms',
+            description: 'Average time to open a TCP connection from the selected pods.',
+            typical: 'below 10 ms inside a cluster',
         },
         tcp_retrans: {
             label: 'TCP Retransmits',
-            unit: 'retransmits/s',
-            description: 'Rate of TCP retransmissions per second.',
-            typical: '0-5/s',
+            unit: 'retransmissions',
+            description: 'Total TCP retransmissions since the pod was first seen. It only increases.',
+            typical: 'depends on traffic and uptime',
         },
         disk_read_latency: {
             label: 'Disk Read Latency',
-            unit: 'ns',
+            unit: 'ms',
             description: 'Average disk read latency observed across selected pods.',
-            typical: '10000-5000000ns',
+            typical: '0.01 to 5 ms',
         },
         disk_write_latency: {
             label: 'Disk Write Latency',
-            unit: 'ns',
+            unit: 'ms',
             description: 'Average disk write latency observed across selected pods.',
-            typical: '10000-5000000ns',
+            typical: '0.01 to 5 ms',
         },
     };
 
@@ -76,7 +79,7 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
         { label: 'Deployment selected', ok: Boolean(namespace && deployment) },
         { label: 'Step >= 1', ok: step >= 1 },
         { label: 'Min <= Max', ok: minReplicas <= maxReplicas },
-        { label: 'Threshold set', ok: Number.isFinite(threshold) && threshold >= 0 },
+        { label: 'Threshold set', ok: Number.isFinite(threshold) && threshold > 0 },
     ];
 
     useEffect(() => {
@@ -166,6 +169,7 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
     const validate = () => {
         if (!namespace) return 'Namespace is required';
         if (!deployment) return 'Deployment is required';
+        if (!Number.isFinite(threshold) || threshold <= 0) return 'Threshold must be greater than 0';
         if (step < 1) return 'Replicas change must be at least 1';
         if (minReplicas < 0 || maxReplicas < 0) return 'Replicas must be non-negative';
         if (minReplicas > maxReplicas) return 'minReplicas must be ≤ maxReplicas';
@@ -306,11 +310,11 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
                                 </button>
                             </div>
                             <select value={metric} onChange={(e) => setMetric(e.target.value as MetricType)}>
-                                <option value="dns_latency">dns_latency</option>
-                                <option value="rtt">rtt</option>
-                                <option value="tcp_retrans">tcp_retrans</option>
-                                <option value="disk_read_latency">disk_read_latency</option>
-                                <option value="disk_write_latency">disk_write_latency</option>
+                                <option value="dns_latency">{scalingMetricLabel('dns_latency')}</option>
+                                <option value="rtt">{scalingMetricLabel('rtt')}</option>
+                                <option value="tcp_retrans">{scalingMetricLabel('tcp_retrans')}</option>
+                                <option value="disk_read_latency">{scalingMetricLabel('disk_read_latency')}</option>
+                                <option value="disk_write_latency">{scalingMetricLabel('disk_write_latency')}</option>
                             </select>
                         </div>
 
@@ -334,7 +338,7 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
 
                         <div className="form-row">
                             <div className="label-with-info">
-                                <label>Threshold</label>
+                                <label>Threshold ({metricInfo.unit})</label>
                                 <button
                                     type="button"
                                     className="field-info-trigger"
@@ -344,7 +348,7 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
                                     !
                                 </button>
                             </div>
-                            <input type="number" value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />
+                            <input type="number" min={0} step="any" value={thresholdText} onChange={(e) => setThresholdText(e.target.value)} aria-label={`Threshold in ${isLatency(metric) ? 'milliseconds' : metricInfo.unit}`} />
                         </div>
                     </div>
                 </div>
@@ -371,8 +375,8 @@ export function ScalingRuleForm({ initial = {}, nodeScope, onCancel, onSubmit, s
                                 </button>
                             </div>
                             <select value={action} onChange={(e) => setAction(e.target.value as ScalingAction)}>
-                                <option value="scale_up">scale_up</option>
-                                <option value="scale_down">scale_down</option>
+                                <option value="scale_up">Scale up</option>
+                                <option value="scale_down">Scale down</option>
                             </select>
                         </div>
 

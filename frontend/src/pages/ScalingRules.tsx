@@ -23,7 +23,7 @@ export function ScalingRules() {
     const [nodeError, setNodeError] = useState<string | null>(null);
     const [formTarget, setFormTarget] = useState<{ namespace?: string; deployment?: string }>({});
     const [schedulingExpanded, setSchedulingExpanded] = useState(true);
-    const pollingInterval = showForm ? 0 : 5000;
+    const pollingInterval = 5000;
     const { rules, deployments, latestMetrics, loading, error, createRule, updateRule, toggleRule, deleteRule, reload } = useScalingRules(selectedNodeKey, pollingInterval);
     const { data: placementData, loading: placementLoading, error: placementError, fetchPlacement } = useScalingPlacement();
     const location = useLocation();
@@ -367,7 +367,7 @@ export function ScalingRules() {
                                 </div>
                                 <div className="summary-row">
                                     <span>Action</span>
-                                    <strong>{activeRuleData.active.action} by {activeRuleData.active.step}</strong>
+                                    <strong>{activeRuleData.active.action === 'scale_down' ? 'Scale down' : 'Scale up'} by {activeRuleData.active.step}</strong>
                                 </div>
                                 <div className="summary-row">
                                     <span>Guardrails</span>
@@ -489,7 +489,7 @@ export function ScalingRules() {
                                     <div className="health-item" key={rule._id}>
                                         <div>
                                             <div className="health-title">{target}</div>
-                                            <div className="health-meta">{rule.metric} {rule.operator} {rule.threshold}</div>
+                                            <div className="health-meta">{scalingMetricLabel(rule.metric)} {rule.operator} {formatScalingValue(rule.metric, rule.threshold)}</div>
                                         </div>
                                         <div className={`health-status ${healthOk ? 'ok' : 'warn'}`}>
                                             {healthOk ? 'OK' : 'Check limits'}
@@ -515,7 +515,7 @@ export function ScalingRules() {
                                 return (
                                     <div className="activity-item" key={rule._id}>
                                         <div className="activity-title">{rule.namespace}/{rule.deployment}</div>
-                                        <div className="activity-meta">{rule.metric} {rule.operator} {rule.threshold}</div>
+                                        <div className="activity-meta">{scalingMetricLabel(rule.metric)} {rule.operator} {formatScalingValue(rule.metric, rule.threshold)}</div>
                                         <div className="activity-foot">
                                             <span>{rule.lastAction || '—'}</span>
                                             <span>{actionTime}</span>

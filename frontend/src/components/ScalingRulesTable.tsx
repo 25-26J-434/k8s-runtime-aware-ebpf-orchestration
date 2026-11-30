@@ -1,4 +1,5 @@
 import type { ScalingRule } from '../types/scaling';
+import { formatScalingValue, scalingMetricLabel } from './ScalingSignals';
 
 interface Props {
     rules: ScalingRule[];
@@ -38,10 +39,10 @@ export function ScalingRulesTable({ rules, onToggle, onDelete, selectedId, onSel
                                 onClick={() => onSelect(r._id)}
                             >
                                 <td>{r.namespace}</td>
-                                <td>{r.metric}</td>
+                                <td>{scalingMetricLabel(r.metric)}</td>
                                 <td>{r.operator}</td>
-                                <td>{r.threshold}</td>
-                                <td>{r.action || 'auto'}</td>
+                                <td>{formatScalingValue(r.metric, r.threshold)}</td>
+                                <td>{r.action === 'scale_up' ? 'Scale up' : r.action === 'scale_down' ? 'Scale down' : 'Auto'}</td>
                                 <td>{r.step}</td>
                                 <td>{r.minReplicas}</td>
                                 <td>{r.maxReplicas}</td>
