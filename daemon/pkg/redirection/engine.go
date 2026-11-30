@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IrushiGunawardana/k8s-runtime-aware-ebpf-orchestration/daemon/pkg/loader"
+	"github.com/IrushiGunawardana/k8s-runtime-aware-ebpf-orchestration/daemon/pkg/scaling"
 	"github.com/IrushiGunawardana/k8s-runtime-aware-ebpf-orchestration/daemon/pkg/telemetry"
 	"github.com/cilium/ebpf"
 	corev1 "k8s.io/api/core/v1"
@@ -112,7 +113,7 @@ func (e *Engine) EvaluateAndApply(ctx context.Context, name string) (*Policy, *A
 	}
 
 	now := time.Now().UTC()
-	metricUsed := healthMetricForScope(policy.Scope)
+	metricUsed := policyMetric(policy)
 	avgValue, count := e.averageMetric(policy)
 	violation := count > 0 && avgValue >= policy.Telemetry.ViolationThreshold
 
@@ -170,6 +171,7 @@ func (e *Engine) EvaluateAndApply(ctx context.Context, name string) (*Policy, *A
 	policy.Status.LastError = ""
 	policy.Status.LastAppliedAt = &now
 	policy.Status.LastLRPName = policy.Slug()
+	policy.Status.LastTarget = res.TargetBackend
 	policy.Status.LastHelperStdout = res.Stdout
 	policy.Status.LastHelperStderr = res.Stderr
 	policy.AddHistory("APPLIED", "LocalRedirectPolicy applied", map[string]interface{}{
@@ -263,7 +265,7 @@ func (e *Engine) sweepTTL(ctx context.Context) {
 		}
 
 		if anchor.Add(time.Duration(p.Action.TTLSeconds)*time.Second).Before(now) &&
-			strings.ToUpper(p.Status.LastDecision) != "EXPIRED" {
+			redirectActive(&p) {
 			if _, err := e.ExpirePolicy(ctx, p.PolicyName, "auto-ttl", true); err != nil {
 				e.logger.Printf("[Routing] TTL expire failed for %s: %v", p.PolicyName, err)
 			} else {
@@ -1122,42 +1124,34 @@ func (e *Engine) applyWinnerLabel(ctx context.Context, ns, selector, winner, lab
 	return nil
 }
 
-// averageMetric computes the mean microsecond value for pods in the namespace that match the substring.
+// averageMetric returns the current value (microseconds) of the policy's own metric, and how
+// many sources it came from. Zero sources means there is nothing recent to judge.
 func (e *Engine) averageMetric(p *Policy) (float64, int) {
-	metric := healthMetricForScope(p.Scope)
+	metric := policyMetric(p)
 	if metric == nodeHealthMetric() {
 		return e.averageNodeMetric(metric)
+	}
+	if e.kube == nil {
+		return 0, 0
 	}
 
 	monitor := p.Telemetry.MonitorPodContains
 	if monitor == "" {
 		monitor = p.Frontend.Service
 	}
-	namespace := p.Namespace
-	if strings.EqualFold(p.Scope, "cluster") {
-		return e.averageMetricForPodsCluster(metric, namespace, monitor)
+	pods, err := e.kube.CoreV1().Pods(p.Namespace).List(context.Background(), metav1.ListOptions{})
+	if err != nil {
+		return 0, 0
 	}
-	return averageMetricForPods(metric, namespace, monitor)
-}
-
-func (e *Engine) averageMetricForPodsCluster(metric, namespace, nameContains string) (float64, int) {
-	if e.kube == nil {
-		return averageMetricForPods(metric, namespace, nameContains)
-	}
-
-	pods, err := e.kube.CoreV1().Pods(namespace).List(context.Background(), metav1.ListOptions{})
-	if err != nil || len(pods.Items) == 0 {
-		return averageMetricForPods(metric, namespace, nameContains)
-	}
-
+	// Local policies judge only this node's pods
+	local := !strings.EqualFold(p.Scope, "cluster")
 	var sum float64
 	var count int
-	nameContains = strings.ToLower(nameContains)
 	for _, pod := range pods.Items {
-		if !strings.Contains(strings.ToLower(pod.Name), nameContains) {
+		if !strings.Contains(strings.ToLower(pod.Name), strings.ToLower(monitor)) || (local && pod.Spec.NodeName != e.localNodeName) {
 			continue
 		}
-		if value, ok := metricValueForPodWithScope(metric, namespace, pod.Name, "cluster"); ok {
+		if value, ok := currentPodValue(metric, p.Namespace, pod.Name); ok {
 			sum += value
 			count++
 		}
@@ -1166,6 +1160,99 @@ func (e *Engine) averageMetricForPodsCluster(metric, namespace, nameContains str
 		return 0, 0
 	}
 	return sum / float64(count), count
+}
+
+// policyMetric normalises the metric a policy was created with.
+func policyMetric(p *Policy) string {
+	switch m := strings.ToLower(p.Telemetry.Metric); m {
+	case "rtt", "rtt_us":
+		return "rtt"
+	case "dns", "dns_us", "dns_latency":
+		return "dns_latency"
+	case "sched_us", "sched_latency_us":
+		return "sched_latency_us"
+	case "":
+		return healthMetricForScope(p.Scope)
+	default:
+		return m
+	}
+}
+
+// currentPodValue prefers values from recent events, so an old incident cannot redirect traffic.
+func currentPodValue(metric, namespace, podName string) (float64, bool) {
+	if metric == "rtt" || metric == "dns_latency" {
+		ns, ok := scaling.PodValue(metric, namespace+"/"+podName)
+		return ns / 1000.0, ok
+	}
+	return metricValueForPodWithScope(metric, namespace, podName, "cluster")
+}
+
+const (
+	autoInterval = 5 * time.Second
+	autoHold     = 10 * time.Second // a violation must last this long before redirecting
+	autoCooldown = 30 * time.Second // minimum time between actions, across all daemons
+)
+
+// StartAutoApply evaluates policies marked automatic and applies those that stay violated.
+func (e *Engine) StartAutoApply(ctx context.Context) {
+	go func() {
+		since := map[string]time.Time{}
+		ticker := time.NewTicker(autoInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				e.autoApplyOnce(ctx, since, now)
+			}
+		}
+	}()
+}
+
+func (e *Engine) autoApplyOnce(ctx context.Context, since map[string]time.Time, now time.Time) {
+	policies, err := e.store.List(ctx)
+	if err != nil {
+		return
+	}
+	for i := range policies {
+		p := &policies[i]
+		if !p.Action.Auto {
+			continue
+		}
+		value, count := e.averageMetric(p)
+		violated := count > 0 && value >= p.Telemetry.ViolationThreshold
+		if count > 0 {
+			_ = e.store.SetLastValue(ctx, p.ID, value, violated, now)
+		}
+		// Already redirected: the TTL restores the original route
+		if !violated || redirectActive(p) {
+			delete(since, p.PolicyName)
+			continue
+		}
+		start, seen := since[p.PolicyName]
+		if !seen {
+			since[p.PolicyName] = now
+			continue
+		}
+		if now.Sub(start) < autoHold {
+			continue
+		}
+		if ok, err := e.store.ClaimAuto(ctx, p.ID, now, autoCooldown); err != nil || !ok {
+			continue
+		}
+		if _, res, err := e.EvaluateAndApply(ctx, p.PolicyName); err != nil {
+			e.logger.Printf("[Routing] auto-apply %s failed: %v", p.PolicyName, err)
+		} else if res.Applied {
+			e.logger.Printf("[Routing] auto-applied %s: %s %.0f us > %.0f us -> %s", p.PolicyName, res.Metric, value, p.Telemetry.ViolationThreshold, res.TargetBackend)
+		}
+	}
+}
+
+// redirectActive reports whether a policy's redirect is currently in place.
+func redirectActive(p *Policy) bool {
+	applied, expired := p.Status.LastAppliedAt, p.Status.LastExpiredAt
+	return applied != nil && (expired == nil || applied.After(*expired))
 }
 
 func (e *Engine) averageNodeMetric(metric string) (float64, int) {

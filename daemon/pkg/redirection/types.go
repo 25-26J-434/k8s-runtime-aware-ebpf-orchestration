@@ -40,6 +40,8 @@ type ActionConfig struct {
 	BackendCandidatesSelector string `bson:"backend_candidates_selector,omitempty" json:"backend_candidates_selector,omitempty"`
 	WinnerLabel               string `bson:"winner_label,omitempty" json:"winner_label,omitempty"`
 	TargetNamespace           string `bson:"target_namespace,omitempty" json:"target_namespace,omitempty"`
+	// Auto lets the daemon apply the policy when it is violated, without a manual Apply.
+	Auto bool `bson:"auto,omitempty" json:"auto,omitempty"`
 }
 
 // PolicyStatus mirrors the runtime state fields used by the old Node backend.
@@ -54,6 +56,9 @@ type PolicyStatus struct {
 	LastLRPName      string     `bson:"last_lrp_name,omitempty" json:"last_lrp_name,omitempty"`
 	LastAvgValue     float64    `bson:"last_avg_value,omitempty" json:"last_avg_value,omitempty"`
 	LastViolation    bool       `bson:"last_violation,omitempty" json:"last_violation,omitempty"`
+	LastTarget       string     `bson:"last_target,omitempty" json:"last_target,omitempty"`
+	// ClaimedAt marks which automatic action is in progress, so one daemon acts.
+	ClaimedAt *time.Time `bson:"claimed_at,omitempty" json:"claimed_at,omitempty"`
 }
 
 // Policy captures the persisted state for Component 2 rules.

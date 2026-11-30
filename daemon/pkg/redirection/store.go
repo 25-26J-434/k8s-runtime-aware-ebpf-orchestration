@@ -118,6 +118,31 @@ func (s *Store) Replace(ctx context.Context, p *Policy) error {
 	return err
 }
 
+// ClaimAuto reserves an automatic action for this daemon. The check and the write are one
+// atomic operation, so a single daemon acts per cooldown period.
+func (s *Store) ClaimAuto(ctx context.Context, id primitive.ObjectID, now time.Time, cooldown time.Duration) (bool, error) {
+	res, err := s.coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"action.auto": true,
+		"$or": bson.A{
+			bson.M{"status.claimed_at": bson.M{"$exists": false}},
+			bson.M{"status.claimed_at": bson.M{"$lt": now.UTC().Add(-cooldown)}},
+		},
+	}, bson.M{"$set": bson.M{"status.claimed_at": now.UTC()}})
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount == 1, nil
+}
+
+// SetLastValue records the value an automatic policy was last judged on.
+func (s *Store) SetLastValue(ctx context.Context, id primitive.ObjectID, value float64, violation bool, at time.Time) error {
+	_, err := s.coll.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{
+		"status.last_avg_value": value, "status.last_violation": violation, "status.last_evaluated_at": at.UTC(),
+	}})
+	return err
+}
+
 // Delete removes a policy by name.
 func (s *Store) Delete(ctx context.Context, name string) error {
 	_, err := s.coll.DeleteOne(ctx, bson.M{"policy_name": name})

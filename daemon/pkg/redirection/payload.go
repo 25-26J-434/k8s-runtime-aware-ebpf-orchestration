@@ -168,6 +168,7 @@ func NormalizeCreatePayload(body map[string]interface{}) (*Policy, error) {
 			BackendCandidatesSelector: backendCandidates,
 			WinnerLabel:               winnerLabel,
 			TargetNamespace:           targetNS,
+			Auto:                      nestedBool(body, "action", "auto"),
 		},
 	}
 	applyDefaults(p)
@@ -311,12 +312,22 @@ func ApplyUpdatePayload(p *Policy, body map[string]interface{}) error {
 		p.Action.TargetNamespace = tgt
 	}
 
+	if _, set := nested(body, "action", "auto").(bool); set {
+		p.Action.Auto = nestedBool(body, "action", "auto")
+	}
+
 	if err := validateStrategy(p.Action.Strategy, p.Action.BackendCandidatesSelector, p.Action.WinnerLabel); err != nil {
 		return err
 	}
 
 	applyDefaults(p)
 	return nil
+}
+
+// nestedBool reads a boolean field, treating anything else as false.
+func nestedBool(body map[string]interface{}, keys ...string) bool {
+	v, _ := nested(body, keys...).(bool)
+	return v
 }
 
 // applyDefaults fills missing optional fields with sensible defaults.
