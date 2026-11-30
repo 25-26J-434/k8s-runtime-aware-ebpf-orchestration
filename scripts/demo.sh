@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
-# Scaling demo on a kind cluster: adds a controlled network delay to one pod.
-# Only touches the demo namespace and its scaling rules.
+# Scaling and routing demo on a kind cluster: adds a controlled network delay to one pod.
+# Only touches the demo namespace, its scaling rules and its routing policies.
 set -euo pipefail
 
 NS=demo
 DELAY="${DEMO_DELAY:-400ms}"
 DAEMON_NS="${DAEMON_NAMESPACE:-ebpf-telemetry}"
+POLICIES="/api/v1/namespaces/$DAEMON_NS/services/ebpf-daemon:8080/proxy/api/policies"
 RULES="/api/v1/namespaces/$DAEMON_NS/services/ebpf-daemon:8080/proxy/api/scaling/rules"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/demo.sh <command> [payment|orders]
+Usage: scripts/demo.sh <command> [payment|orders|inventory]
 
   start            Deploy the demo services at 1 pod, and add the scale-down rules
   fault [service]  Add a network delay to the oldest pod (default: payment)
   clear [service]  Remove the delay
   status           Show pods, rules and active delays
-  reset            Remove delays and demo rules, and return to 1 pod
+  reset            Remove delays, demo rules and policies, and return to 1 pod
 
-payment shows DNS latency, orders shows RTT. Set DEMO_DELAY to change the 400ms delay.
+payment shows DNS latency and orders shows RTT (scaling). inventory shows RTT seen by
+checkout (routing). Set DEMO_DELAY to change the 400ms delay.
 USAGE
 }
 
@@ -30,7 +32,7 @@ check_context() {
   [[ "$ctx" == kind-* ]] || die "current context is '$ctx'; this script only runs on kind clusters"
 }
 
-check_service() { [[ "$1" == payment || "$1" == orders ]] || die "unknown service '$1' (use payment or orders)"; }
+check_service() { [[ "$1" == payment || "$1" == orders || "$1" == inventory ]] || die "unknown service '$1' (use payment, orders or inventory)"; }
 
 # All running pods of a service, oldest first: "<pod> <node>"
 pods_of() {
@@ -57,6 +59,15 @@ for r in json.load(sys.stdin) or []:
         print(r["_id"], r["deployment"], r["metric"], r["operator"], unit, r.get("action", ""), "%s-%s pods" % (r.get("minReplicas"), r.get("maxReplicas")))'
 }
 
+# Routing policies in the demo namespace
+demo_policies() {
+  kubectl get --raw "$POLICIES" | python3 -c '
+import json, sys
+for p in json.load(sys.stdin) or []:
+    if p["namespace"] == "demo":
+        print(p["policy_name"])'
+}
+
 add_scale_down_rule() {
   if demo_rules | grep -q " $1 $2 < "; then return; fi
   printf '{"namespace":"%s","deployment":"%s","metric":"%s","operator":"<","threshold":20000000,"enabled":true,"minReplicas":1,"maxReplicas":3,"step":1,"action":"scale_down"}' \
@@ -78,7 +89,7 @@ case "$cmd" in
   start)
     check_context
     kubectl apply -f "$ROOT/k8s/demo-scaling.yaml" >/dev/null
-    for s in payment orders; do kubectl -n "$NS" rollout status "deploy/$s" --timeout=90s >/dev/null; done
+    for s in payment orders inventory inventory-backup checkout; do kubectl -n "$NS" rollout status "deploy/$s" --timeout=90s >/dev/null; done
     add_scale_down_rule payment dns_latency
     add_scale_down_rule orders rtt
     echo "Ready. Trigger nodes:"
@@ -98,7 +109,8 @@ case "$cmd" in
     check_context
     kubectl -n "$NS" get pods -o wide --no-headers | awk '{print "  " $1, $2, $3, $7}'
     echo "Rules:"; demo_rules | cut -d' ' -f2- | sed 's/^/  /'
-    for s in payment orders; do
+    demo_policies | sed "s/^/  policy /"
+    for s in payment orders inventory; do
       while read -r pod node; do
         [[ -n "$pod" ]] || continue
         pod_tc "$pod" "$node" qdisc show dev eth0 </dev/null | awk -v p="$pod" '/netem/ {print "Delay active on " p}'
@@ -107,13 +119,16 @@ case "$cmd" in
     ;;
   reset)
     check_context
-    for s in payment orders; do clear_service "$s"; done
+    for s in payment orders inventory; do clear_service "$s"; done
+    while read -r name; do
+      [[ -n "$name" ]] && kubectl delete --raw "$POLICIES/$name" >/dev/null </dev/null
+    done < <(demo_policies) # deleting a policy also restores its route
     while read -r id _; do
       [[ -n "$id" ]] && kubectl delete --raw "$RULES/$id" >/dev/null </dev/null
     done < <(demo_rules)
     sleep 11 # controllers reload rules every 10 s
     kubectl -n "$NS" scale deploy payment orders --replicas=1 >/dev/null
-    echo "Reset: no delays, no demo rules, 1 pod each"
+    echo "Reset: no delays, no demo rules or policies, 1 pod each"
     ;;
   -h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;
