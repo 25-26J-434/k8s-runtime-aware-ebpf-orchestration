@@ -1,5 +1,6 @@
 import { Link, Outlet } from 'react-router-dom';
 import { Navigation } from './Navigation';
+import { ScalingToasts } from './ScalingToasts';
 import { useMetrics } from '../hooks/useMetrics';
 import { useClusterInfo } from '../hooks/useClusterInfo';
 
@@ -15,6 +16,7 @@ export function Shell() {
             </header>
             <Navigation />
             <div className="ke-page"><Outlet /></div>
+            <ScalingToasts />
         </div>
     );
 }
