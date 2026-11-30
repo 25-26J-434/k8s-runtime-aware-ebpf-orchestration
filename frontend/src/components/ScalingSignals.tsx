@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeploymentInfo, LatestMetric, MetricType, ScalingRule } from '../types/scaling';
 import { BarList, Panel, Pill } from './ui';
 import { STATUS } from './ui/palette';
+import { RuleTimeline } from './RuleTimeline';
 import { fmtInt, fmtNs } from '../lib/format';
+import { getScalingPoints, recordScalingPoint, scalingEvents } from '../lib/scalingHistory';
 
-interface Props { rules: ScalingRule[]; deployments: Record<string, DeploymentInfo>; latestMetrics: Record<string, LatestMetric> }
+interface Props { rules: ScalingRule[]; deployments: Record<string, DeploymentInfo>; latestMetrics: Record<string, LatestMetric>; selectedId: string | null; onSelect: (id: string) => void }
 
 const METRICS: { key: MetricType; label: string }[] = [
     { key: 'dns_latency', label: 'DNS latency' }, { key: 'rtt', label: 'RTT' }, { key: 'tcp_retrans', label: 'TCP retransmissions' },
@@ -13,63 +15,90 @@ const METRICS: { key: MetricType; label: string }[] = [
 /** Scaling metrics are nanoseconds, except retransmissions. */
 const fmt = (m: MetricType) => (v: number) => (m === 'tcp_retrans' ? fmtInt(v) : fmtNs(v));
 
-export function ScalingSignals({ rules, deployments, latestMetrics }: Props) {
+const fires = (r: ScalingRule, v: number | null) => v !== null && r.threshold > 0 && (r.operator === '>' ? v > r.threshold : v < r.threshold);
+export const formatScalingValue = (m: MetricType, v: number) => fmt(m)(v);
+export const scalingMetricLabel = (m: MetricType) => METRICS.find((x) => x.key === m)?.label ?? m;
+
+export function ScalingSignals({ rules, deployments, latestMetrics, selectedId, onSelect }: Props) {
     const [metric, setMetric] = useState<MetricType>('dns_latency');
+    const [, setTick] = useState(0);
+    const recorded = useRef<unknown>(null);
+
+    useEffect(() => {
+        if (recorded.current === latestMetrics) return;
+        recorded.current = latestMetrics;
+        const t = Date.now();
+        rules.forEach((r) => {
+            const id = `${r.namespace}/${r.deployment}`;
+            const value = latestMetrics[`${id}/${r.metric}`]?.value ?? null;
+            const replicas = deployments[id]?.replicas ?? null;
+            if (value !== null || replicas !== null) recordScalingPoint(`${id}/${r.metric}`, { t, value, replicas });
+        });
+        setTick((n) => n + 1);
+    }, [latestMetrics, deployments, rules]);
+
+    const limits = useMemo(() => new Map(rules.filter((r) => r.enabled).map((r) => [`${r.namespace}/${r.deployment}/${r.metric}`, r])), [rules]);
     const items = useMemo(() => Object.values(latestMetrics)
         .filter((m) => m.metric === metric && m.value > 0)
         .sort((a, b) => b.value - a.value).slice(0, 8)
-        .map((m) => ({ key: `${m.namespace}/${m.deployment}`, label: m.deployment, sub: m.namespace, value: m.value })), [latestMetrics, metric]);
-    const replicas = useMemo(() => Object.values(deployments).sort((a, b) => b.replicas - a.replicas).slice(0, 8), [deployments]);
-    const maxReplicas = Math.max(1, ...replicas.map((d) => d.replicas));
-    const live = rules.map((r) => ({ r, v: latestMetrics[`${r.namespace}/${r.deployment}/${r.metric}`]?.value ?? r.lastValue }));
+        .map((m) => {
+            const rule = limits.get(`${m.namespace}/${m.deployment}/${metric}`);
+            const hot = rule ? fires(rule, m.value) : false;
+            return {
+                key: `${m.namespace}/${m.deployment}`, label: m.deployment, sub: m.namespace, value: m.value,
+                color: hot ? STATUS.warning : undefined, status: hot ? ('warning' as const) : undefined,
+            };
+        }), [latestMetrics, metric, limits]);
+    const replicas = useMemo(() => Object.values(deployments).sort((a, b) => b.replicas - a.replicas).slice(0, 10), [deployments]);
+
+    const active = rules.find((r) => r._id === selectedId) ?? rules[0];
+    const activeKey = active ? `${active.namespace}/${active.deployment}/${active.metric}` : '';
+    const points = getScalingPoints(activeKey);
+    const value = active ? latestMetrics[activeKey]?.value ?? null : null;
+    const firing = active ? active.enabled && fires(active, value) : false;
+    const events = scalingEvents(points);
+    const dep = active ? deployments[`${active.namespace}/${active.deployment}`] : undefined;
 
     return (
         <div className="ke-grid">
-            <Panel title="Live signals by deployment" hint="Log scale" span={rules.length ? 4 : 7} actions={
-                <select className="ke-select" value={metric} onChange={(e) => setMetric(e.target.value as MetricType)} aria-label="Signal">
-                    {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-                </select>}>
-                <BarList items={items} format={fmt(metric)} log empty="No deployment reports this signal on the selected node" />
-            </Panel>
-            {rules.length > 0 && (
-                <Panel title="Signal against threshold" span={4}>
-                    <ul className="ke-bars">
-                        {live.map(({ r, v }) => {
-                            const value = v ?? null;
-                            const firing = value !== null && r.threshold > 0 && (r.operator === '>' ? value > r.threshold : value < r.threshold);
-                            const frac = value === null || !r.threshold ? 0 : Math.min(1, value / (r.threshold * 1.5));
-                            return (
-                                <li key={r._id}>
-                                    <div className="ke-bar-top">
-                                        <span className="ke-bar-label">{r.deployment}<em>{r.metric} {r.operator} {fmt(r.metric)(r.threshold)}</em></span>
-                                        <Pill status={!r.enabled ? 'idle' : value === null ? 'idle' : firing ? 'warning' : 'good'}>{!r.enabled ? 'Disabled' : value === null ? 'No data' : firing ? 'Triggered' : 'Within limit'}</Pill>
-                                    </div>
-                                    <div className="ke-bar-track" style={{ position: 'relative' }}>
-                                        <div className="ke-bar-fill" style={{ width: `${frac * 100}%`, background: firing ? STATUS.warning : 'var(--ke-bar)' }} />
-                                        <span style={{ position: 'absolute', left: '66.6%', top: 0, bottom: 0, width: 2, background: 'var(--ke-text)' }} title="Threshold" />
-                                    </div>
-                                    <div className="ke-muted">Now {value === null ? '—' : fmt(r.metric)(value)}</div>
-                                </li>
-                            );
-                        })}
-                    </ul>
+            {active && (
+                <Panel className={firing ? 'ke-rt-panel firing' : 'ke-rt-panel'} title={`${scalingMetricLabel(active.metric)} and scaling`} hint={`${active.namespace}/${active.deployment}`} span={8} actions={rules.length > 1 ? (
+                    <select className="ke-select" value={active._id} onChange={(e) => onSelect(e.target.value)} aria-label="Rule">
+                        {rules.map((r) => <option key={r._id} value={r._id}>{r.deployment} · {scalingMetricLabel(r.metric)}</option>)}
+                    </select>) : undefined}>
+                    <div className="ke-rt-head">
+                        <div><span>Now</span><b className={firing ? 'hot' : ''}>{value === null ? '—' : fmt(active.metric)(value)}</b></div>
+                        <div><span>Threshold</span><b>{active.operator} {fmt(active.metric)(active.threshold)}</b></div>
+                        <div><span>Replicas</span><b>{events.length > 0 && <em>{events[0].from} → </em>}{dep ? dep.replicas : '—'}</b></div>
+                        <Pill status={!active.enabled || value === null ? 'idle' : firing ? 'warning' : 'good'}>{!active.enabled ? 'Disabled' : value === null ? 'No data' : firing ? 'Triggered' : 'Within limit'}</Pill>
+                    </div>
+                    <RuleTimeline points={points} threshold={active.threshold} above={active.operator === '>'} format={fmt(active.metric)} name={active.deployment} />
                 </Panel>
             )}
-            <Panel title="Deployment replicas" hint="Available of desired" span={rules.length ? 4 : 5}>
+            <Panel title="Deployment replicas" hint="One square per pod" span={active ? 4 : 5}>
                 {replicas.length === 0 ? <div className="ke-empty">No deployments found on this node.</div> : (
-                    <ul className="ke-bars">
+                    <ul className="ke-pods">
                         {replicas.map((d) => {
-                            const ok = d.availableReplicas === undefined || d.availableReplicas >= d.replicas;
+                            const up = d.availableReplicas ?? 0;
                             return (
-                                <li key={`${d.namespace}/${d.name}`}>
-                                    <div className="ke-bar-top"><span className="ke-bar-label">{d.name}<em>{d.namespace}</em></span>
-                                        <span className="ke-bar-value"><i className="ke-dot" style={{ background: ok ? STATUS.good : STATUS.warning }} title={ok ? 'All available' : 'Some replicas are unavailable'} />{d.availableReplicas === undefined ? d.replicas : `${d.availableReplicas} of ${d.replicas}`}</span></div>
-                                    <div className="ke-bar-track"><div className="ke-bar-fill" style={{ width: `${(d.replicas / maxReplicas) * 100}%`, background: 'var(--ke-bar)' }} /></div>
+                                <li key={`${d.namespace}/${d.name}`} className={active && d.namespace === active.namespace && d.name === active.deployment ? 'sel' : ''}>
+                                    <span className="ke-bar-label">{d.name}<em>{d.namespace}</em></span>
+                                    <span className="ke-pods-units" role="img" aria-label={`${up} of ${d.replicas} available`}>
+                                        {Array.from({ length: Math.min(d.replicas, 8) }, (_, i) => <i key={i} className={i < up ? 'up' : 'wait'} />)}
+                                        {d.replicas > 8 && <em>+{d.replicas - 8}</em>}
+                                    </span>
+                                    <span className="ke-bar-value">{up} of {d.replicas}</span>
                                 </li>
                             );
                         })}
                     </ul>
                 )}
+            </Panel>
+            <Panel title="Live signals by deployment" span={active ? 12 : 7} className="ke-bars-2" actions={
+                <select className="ke-select" value={metric} onChange={(e) => setMetric(e.target.value as MetricType)} aria-label="Signal">
+                    {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                </select>}>
+                <BarList items={items} format={fmt(metric)} empty="No deployment reports this signal on the selected node" />
             </Panel>
         </div>
     );

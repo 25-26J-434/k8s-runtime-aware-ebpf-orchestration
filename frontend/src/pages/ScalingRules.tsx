@@ -1,5 +1,5 @@
 import './Page.css';
-import { ScalingSignals } from '../components/ScalingSignals';
+import { ScalingSignals, formatScalingValue, scalingMetricLabel } from '../components/ScalingSignals';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ScalingRulesTable } from '../components/ScalingRulesTable';
@@ -7,7 +7,7 @@ import { ScalingRuleForm } from '../components/ScalingRuleForm';
 import { useScalingRules } from '../hooks/useScalingRules';
 import { useScalingPlacement } from '../hooks/useScalingPlacement';
 import { api } from '../services/api';
-import type { ScalingRule, ScalingPlacementPod } from '../types/scaling';
+import type { MetricType, ScalingRule, ScalingPlacementPod } from '../types/scaling';
 import type { Node, Pod } from '../types/api';
 
 export function ScalingRules() {
@@ -23,7 +23,7 @@ export function ScalingRules() {
     const [nodeError, setNodeError] = useState<string | null>(null);
     const [formTarget, setFormTarget] = useState<{ namespace?: string; deployment?: string }>({});
     const [schedulingExpanded, setSchedulingExpanded] = useState(true);
-    const pollingInterval = showForm ? 0 : 15000;
+    const pollingInterval = showForm ? 0 : 5000;
     const { rules, deployments, latestMetrics, loading, error, createRule, updateRule, toggleRule, deleteRule, reload } = useScalingRules(selectedNodeKey, pollingInterval);
     const { data: placementData, loading: placementLoading, error: placementError, fetchPlacement } = useScalingPlacement();
     const location = useLocation();
@@ -338,6 +338,8 @@ export function ScalingRules() {
             </div>
 
             <div className="page-content">
+                <ScalingSignals rules={rules ?? []} deployments={deployments} latestMetrics={latestMetrics} selectedId={selectedId} onSelect={setSelectedId} />
+
                 {activeRuleData && (
                     <div className="scaling-hero">
                         <div className="scaling-hero-header">
@@ -359,7 +361,7 @@ export function ScalingRules() {
                                 </div>
                                 <div className="summary-row">
                                     <span>Trigger</span>
-                                    <strong>{activeRuleData.active.metric} {activeRuleData.active.operator} {activeRuleData.active.threshold}</strong>
+                                    <strong>{scalingMetricLabel(activeRuleData.active.metric)} {activeRuleData.active.operator} {formatScalingValue(activeRuleData.active.metric, activeRuleData.active.threshold)}</strong>
                                 </div>
                                 <div className="summary-row">
                                     <span>Action</span>
@@ -382,8 +384,8 @@ export function ScalingRules() {
                                 </div>
                                 <div className="scaling-metric-card">
                                     <div className="metric-label">Latest Metric</div>
-                                    <div className="metric-value">{activeRuleData.latestValue !== undefined ? `${activeRuleData.latestValue}` : '—'}</div>
-                                    <div className="metric-subtext">{activeRuleData.active.metric}</div>
+                                    <div className="metric-value">{activeRuleData.latestValue !== undefined ? formatScalingValue(activeRuleData.active.metric, activeRuleData.latestValue) : '—'}</div>
+                                    <div className="metric-subtext">{scalingMetricLabel(activeRuleData.active.metric)}</div>
                                 </div>
                                 <div className="scaling-metric-card">
                                     <div className="metric-label">Last Action</div>
@@ -413,12 +415,10 @@ export function ScalingRules() {
                     </div>
                     <div className="overview-card">
                         <div className="overview-label">Top Metric</div>
-                        <div className="overview-value">{metricsSummary.topMetric}</div>
+                        <div className="overview-value">{scalingMetricLabel(metricsSummary.topMetric as MetricType)}</div>
                         <div className="overview-subtext">Most used signal.</div>
                     </div>
                 </div>
-
-                <ScalingSignals rules={rules ?? []} deployments={deployments} latestMetrics={latestMetrics} />
 
                 <div className="scaling-grid">
                     <div className="feature-card">
