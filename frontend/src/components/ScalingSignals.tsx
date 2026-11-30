@@ -73,7 +73,7 @@ export function ScalingSignals({ rules, deployments, latestMetrics, selectedId, 
                     <div className="ke-rt-head">
                         <div><span>Now</span><b className={firing ? 'hot' : ''}>{value === null ? '—' : fmt(active.metric)(value)}</b></div>
                         <div><span>Threshold</span><b>{active.operator} {fmt(active.metric)(active.threshold)}</b></div>
-                        <div><span>Replicas</span><b>{events.length > 0 && <em>{events[0].from} → </em>}{dep ? dep.replicas : '—'}</b></div>
+                        <div><span>Replicas</span><b>{events.length > 0 && dep && dep.replicas !== events[0].from && <em>{events[0].from} → </em>}{dep ? dep.replicas : '—'}</b></div>
                         <Pill status={!active.enabled || value === null ? 'idle' : firing ? 'warning' : 'good'}>{!active.enabled ? 'Disabled' : value === null ? 'No data' : firing ? 'Triggered' : met ? 'Scaling down' : 'Within limit'}</Pill>
                     </div>
                     <RuleTimeline calm={active.action === 'scale_down'} points={points} threshold={active.threshold} above={active.operator === '>'} format={fmt(active.metric)} name={active.deployment} />
