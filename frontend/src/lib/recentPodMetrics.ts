@@ -67,10 +67,10 @@ export class RecentPodTracker {
             );
 
             if (!state || counterReset) {
-                // No earlier sample to compare with: start from the lifetime average.
+                // Nothing to compare with yet. The lifetime average would show old incidents as current.
                 state = {
                     samples: [sample],
-                    dnsLatencyUs: sample.dnsEvents > 0 ? sample.dnsTotalNs / sample.dnsEvents / 1000 : 0,
+                    dnsLatencyUs: 0,
                     dnsUpdatedAt: now,
                 };
                 this.pods.set(key, state);

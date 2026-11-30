@@ -40,6 +40,10 @@ func InitKubernetesClient() error {
 		}
 	}
 
+	// The default limit (5 requests/s) makes dashboard pages queue behind each other
+	config.QPS = 50
+	config.Burst = 100
+
 	k8sRestConf = config
 	k8sClient, err = kubernetes.NewForConfig(config)
 	if err != nil {

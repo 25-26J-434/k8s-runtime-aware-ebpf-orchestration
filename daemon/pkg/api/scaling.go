@@ -209,20 +209,23 @@ func handleScalingDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// One list for the node, instead of one per deployment
+	var nodePods []corev1.Pod
+	if nodeName != "" {
+		list, err := k8sClient.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
+			FieldSelector: fmt.Sprintf("spec.nodeName=%s", nodeName),
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		nodePods = list.Items
+	}
+
 	out := make([]DeploymentInfo, 0, len(deps.Items))
 	for _, dep := range deps.Items {
-		if nodeName != "" {
-			if len(dep.Spec.Selector.MatchLabels) == 0 {
-				continue
-			}
-			selector := labels.SelectorFromSet(dep.Spec.Selector.MatchLabels).String()
-			pods, err := k8sClient.CoreV1().Pods(dep.Namespace).List(ctx, metav1.ListOptions{
-				LabelSelector: selector,
-				FieldSelector: fmt.Sprintf("spec.nodeName=%s", nodeName),
-			})
-			if err != nil || len(pods.Items) == 0 {
-				continue
-			}
+		if nodeName != "" && !anyPodMatches(dep.Namespace, dep.Spec.Selector.MatchLabels, nodePods) {
+			continue
 		}
 		replicas := int32(0)
 		if dep.Spec.Replicas != nil {
@@ -316,6 +319,20 @@ func resolveNodeName(ctx context.Context, nodeQuery string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("node not found: %s", nodeQuery)
+}
+
+// anyPodMatches reports whether a selector matches a pod in the namespace.
+func anyPodMatches(namespace string, matchLabels map[string]string, pods []corev1.Pod) bool {
+	if len(matchLabels) == 0 {
+		return false
+	}
+	selector := labels.SelectorFromSet(matchLabels)
+	for _, pod := range pods {
+		if pod.Namespace == namespace && selector.Matches(labels.Set(pod.Labels)) {
+			return true
+		}
+	}
+	return false
 }
 
 func deploymentHasPodsOnNode(ctx context.Context, namespace, name, nodeName string) (bool, error) {
