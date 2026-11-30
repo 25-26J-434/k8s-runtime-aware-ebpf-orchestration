@@ -249,6 +249,31 @@ func DeleteScalingRule(id primitive.ObjectID) error {
 	return nil
 }
 
+// ClaimScalingAction reserves the next action on a rule for this daemon. The check and
+// the write are one atomic operation, so a single daemon acts per cooldown period.
+func ClaimScalingAction(id primitive.ObjectID, now time.Time, cooldown time.Duration) (bool, error) {
+	if mongoClient == nil || collection == nil {
+		return false, fmt.Errorf("mongo not initialized")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	filter := bson.M{
+		"_id":     id,
+		"enabled": true,
+		"$or": bson.A{
+			bson.M{"claimedAt": bson.M{"$exists": false}},
+			bson.M{"claimedAt": bson.M{"$lt": now.UTC().Add(-cooldown)}},
+		},
+	}
+	res, err := collection.UpdateOne(ctx, filter, bson.M{"$set": bson.M{"claimedAt": now.UTC()}})
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount == 1, nil
+}
+
 // UpdateScalingRuleStatus updates status fields for a rule (last action/value).
 func UpdateScalingRuleStatus(id primitive.ObjectID, updates bson.M) error {
 	if mongoClient == nil || collection == nil {

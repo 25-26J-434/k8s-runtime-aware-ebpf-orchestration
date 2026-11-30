@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/IrushiGunawardana/k8s-runtime-aware-ebpf-orchestration/daemon/pkg/scaling"
-	"github.com/IrushiGunawardana/k8s-runtime-aware-ebpf-orchestration/daemon/pkg/telemetry"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	corev1 "k8s.io/api/core/v1"
@@ -371,154 +370,46 @@ func handleScalingLatestMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dnsMetrics := telemetry.GetPodDNSMetrics()
-	rttMetrics := telemetry.GetPodRTTMetrics()
-	tcpMetrics := telemetry.GetPodTCPMetrics()
-	diskMetrics := telemetry.GetPodDiskIOMetrics()
-
 	now := time.Now().UTC().Format(time.RFC3339)
 	out := make([]LatestMetric, 0, len(deps.Items)*5)
+
+	// One list for all deployments keeps this cheap enough to poll
+	allPods, err := k8sClient.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
 	for _, dep := range deps.Items {
 		if len(dep.Spec.Selector.MatchLabels) == 0 {
 			continue
 		}
 
-		selector := labels.SelectorFromSet(dep.Spec.Selector.MatchLabels).String()
-		listOptions := metav1.ListOptions{LabelSelector: selector}
-		if nodeName != "" {
-			listOptions.FieldSelector = fmt.Sprintf("spec.nodeName=%s", nodeName)
+		selector := labels.SelectorFromSet(dep.Spec.Selector.MatchLabels)
+		var pods []corev1.Pod
+		onNode := nodeName == ""
+		for _, pod := range allPods.Items {
+			if pod.Namespace != dep.Namespace || !selector.Matches(labels.Set(pod.Labels)) {
+				continue
+			}
+			pods = append(pods, pod)
+			onNode = onNode || pod.Spec.NodeName == nodeName
 		}
-		pods, err := k8sClient.CoreV1().Pods(dep.Namespace).List(ctx, listOptions)
-		if err != nil {
+		if !onNode {
 			continue
 		}
-		if nodeName != "" && len(pods.Items) == 0 {
-			continue
-		}
 
-		var dnsSum float64
-		var dnsCount int
-		var rttSum float64
-		var rttCount int
-		var tcpSum float64
-		var tcpCount int
-		var diskReadSum float64
-		var diskReadCount int
-		var diskWriteSum float64
-		var diskWriteCount int
-
-		for _, pod := range pods.Items {
-			key := fmt.Sprintf("%s/%s", dep.Namespace, pod.Name)
-			if m, ok := dnsMetrics[key]; ok {
-				dnsSum += float64(m.LastLatencyNs)
-				dnsCount++
+		// The same values the controller acts on: all of the deployment's pods, on any node
+		for _, metric := range []string{"dns_latency", "rtt", "tcp_retrans", "disk_read_latency", "disk_write_latency"} {
+			if value, ok := scaling.AveragePodValue(metric, pods); ok {
+				out = append(out, LatestMetric{
+					Namespace:  dep.Namespace,
+					Deployment: dep.Name,
+					Metric:     metric,
+					Value:      value,
+					Timestamp:  now,
+				})
 			}
-			if m, ok := rttMetrics[key]; ok {
-				rttSum += float64(m.LastRTTNs)
-				rttCount++
-			}
-			if m, ok := tcpMetrics[key]; ok {
-				tcpSum += float64(m.Retransmissions)
-				tcpCount++
-			}
-			if m, ok := diskMetrics[key]; ok {
-				diskReadSum += float64(m.AvgReadLatencyNs)
-				diskReadCount++
-				diskWriteSum += float64(m.AvgWriteLatencyNs)
-				diskWriteCount++
-			}
-		}
-
-		if dnsCount > 0 {
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "dns_latency",
-				Value:      dnsSum / float64(dnsCount),
-				Timestamp:  now,
-			})
-		} else {
-			dns := telemetry.GetDNSMetrics()
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "dns_latency",
-				Value:      float64(dns.LastLatencyNs),
-				Timestamp:  now,
-			})
-		}
-		if rttCount > 0 {
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "rtt",
-				Value:      rttSum / float64(rttCount),
-				Timestamp:  now,
-			})
-		} else {
-			rtt := telemetry.GetRTTMetrics()
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "rtt",
-				Value:      float64(rtt.LastRTTNs),
-				Timestamp:  now,
-			})
-		}
-		if tcpCount > 0 {
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "tcp_retrans",
-				Value:      tcpSum / float64(tcpCount),
-				Timestamp:  now,
-			})
-		} else {
-			tcp := telemetry.GetTCPMetrics()
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "tcp_retrans",
-				Value:      float64(tcp.Retransmissions),
-				Timestamp:  now,
-			})
-		}
-		if diskReadCount > 0 {
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "disk_read_latency",
-				Value:      diskReadSum / float64(diskReadCount),
-				Timestamp:  now,
-			})
-		} else {
-			disk := telemetry.GetDiskIOMetrics()
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "disk_read_latency",
-				Value:      float64(disk.AvgReadLatencyNs),
-				Timestamp:  now,
-			})
-		}
-		if diskWriteCount > 0 {
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "disk_write_latency",
-				Value:      diskWriteSum / float64(diskWriteCount),
-				Timestamp:  now,
-			})
-		} else {
-			disk := telemetry.GetDiskIOMetrics()
-			out = append(out, LatestMetric{
-				Namespace:  dep.Namespace,
-				Deployment: dep.Name,
-				Metric:     "disk_write_latency",
-				Value:      float64(disk.AvgWriteLatencyNs),
-				Timestamp:  now,
-			})
 		}
 	}
 

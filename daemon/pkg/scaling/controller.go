@@ -14,12 +14,35 @@ import (
 const (
 	scalingLoopInterval  = 5 * time.Second
 	rulesRefreshInterval = 10 * time.Second
+
+	// A breach must last this long before acting, so one slow request cannot scale.
+	breachHold = 10 * time.Second
+	// Minimum time between actions on a rule, across all daemons.
+	scalingCooldown = 30 * time.Second
 )
 
 type scalingController struct {
 	k8sClient *kubernetes.Clientset
 	rulesMu   sync.RWMutex
 	rules     []ScalingRule
+	breaches  breachTracker
+}
+
+// breachTracker records since when each rule has been breached without a break.
+type breachTracker map[string]time.Time
+
+// sustained reports whether a breach has lasted long enough to act on.
+func (b breachTracker) sustained(ruleID string, breached bool, now time.Time) bool {
+	if !breached {
+		delete(b, ruleID)
+		return false
+	}
+	since, ok := b[ruleID]
+	if !ok {
+		b[ruleID] = now
+		return false
+	}
+	return now.Sub(since) >= breachHold
 }
 
 // subscriber pattern
@@ -31,7 +54,7 @@ func StartScalingController(k8sClient *kubernetes.Clientset) {
 
 	log.Println("[Scaling] Controller started")
 
-	controller := &scalingController{k8sClient: k8sClient}
+	controller := &scalingController{k8sClient: k8sClient, breaches: make(breachTracker)}
 	controller.refreshRules()
 
 	trigger := make(chan struct{}, 1)
@@ -188,10 +211,15 @@ func (c *scalingController) evaluateOnce() {
 		return
 	}
 
+	now := time.Now()
+	currentPodValues.prune(now)
+
 	for _, rule := range rules {
+		ruleID := rule.ID.Hex()
 		value, err := GetDeploymentMetricValue(c.k8sClient, rule)
 		if err != nil {
-			// don’t spam logs
+			// No current data: an earlier breach must not carry over (not logged, it repeats)
+			c.breaches.sustained(ruleID, false, now)
 			continue
 		}
 
@@ -208,7 +236,13 @@ func (c *scalingController) evaluateOnce() {
 		}
 
 		desired, action := decideReplicas(current, value, rule)
-		if desired == current {
+		if !c.breaches.sustained(ruleID, action != "noop", now) || desired == current {
+			continue
+		}
+
+		// Every daemon evaluates every rule; only the one that wins the claim acts.
+		claimed, err := ClaimScalingAction(rule.ID, now, scalingCooldown)
+		if err != nil || !claimed {
 			continue
 		}
 
@@ -217,6 +251,7 @@ func (c *scalingController) evaluateOnce() {
 		if _, err := c.k8sClient.AppsV1().
 			Deployments(rule.Namespace).
 			Update(context.Background(), dep, metav1.UpdateOptions{}); err != nil {
+			log.Printf("[Scaling] %s/%s update failed: %v", rule.Namespace, rule.Deployment, err)
 			continue
 		}
 
