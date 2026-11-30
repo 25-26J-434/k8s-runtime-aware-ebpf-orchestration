@@ -19,6 +19,7 @@ struct dns_query {
     __u64 start_ns;
     __u32 tgid;
     __u32 saddr;
+    __u16 sport; // local port: tells a reused socket address from the original socket
 };
 
 // Keyed by socket. LRU, so unanswered queries cannot fill the map.
@@ -45,16 +46,21 @@ int BPF_KPROBE(dns_start_probe, struct sock *sk, struct msghdr *msg)
 
     __u64 key = (__u64)sk;
     __u64 now = bpf_ktime_get_ns();
+    __u32 tgid = bpf_get_current_pid_tgid() >> 32;
+    __u16 sport = BPF_CORE_READ(sk, __sk_common.skc_num);
 
     // A and AAAA lookups share a socket, and retries reuse it: keep the first send,
-    // so the result is what the application waited for.
+    // so the result is what the application waited for. A socket closed without a reply
+    // leaves its entry behind, and the kernel may reuse its address, so check the owner.
     struct dns_query *pending = bpf_map_lookup_elem(&dns_start, &key);
-    if (pending && now - pending->start_ns < STALE_QUERY_NS)
+    if (pending && pending->tgid == tgid && pending->sport == sport &&
+        now - pending->start_ns < STALE_QUERY_NS)
         return 0;
 
     struct dns_query q = {
         .start_ns = now,
-        .tgid = bpf_get_current_pid_tgid() >> 32,
+        .tgid = tgid,
+        .sport = sport,
         .saddr = BPF_CORE_READ(sk, __sk_common.skc_rcv_saddr),
     };
     bpf_map_update_elem(&dns_start, &key, &q, BPF_ANY);
@@ -75,9 +81,10 @@ int BPF_KPROBE(dns_end_probe, struct sock *sk, struct sk_buff *skb)
     __u64 latency = now - q->start_ns;
     __u32 tgid = q->tgid;
     __u32 saddr = q->saddr;
+    __u16 sport = q->sport;
     bpf_map_delete_elem(&dns_start, &key);
 
-    if (latency > STALE_QUERY_NS)
+    if (latency > STALE_QUERY_NS || sport != BPF_CORE_READ(sk, __sk_common.skc_num))
         return 0;
 
     // Unconnected sockets have no local address, so take it from the reply.
