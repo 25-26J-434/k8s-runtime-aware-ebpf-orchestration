@@ -30,8 +30,9 @@ export function segments<T extends { t: number }>(points: T[]): T[][] {
 }
 
 /** A rule's signal against its threshold, with replicas below on the same time axis. */
-export function RuleTimeline({ points, threshold, above, calm = false, format, name }: {
+export function RuleTimeline({ points, threshold, above, calm = false, format, name, stepTitle = 'Replicas', stepLabel = String, eventLabel = (from, to) => `${from} → ${to}` }: {
     points: ScalingPoint[]; threshold: number; above: boolean; calm?: boolean; format: (v: number) => string; name: string;
+    stepTitle?: string; stepLabel?: (n: number) => string; eventLabel?: (from: number, to: number) => string;
 }) {
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(800);
@@ -81,9 +82,9 @@ export function RuleTimeline({ points, threshold, above, calm = false, format, n
     // Label an event only where it does not run into the previous label
     let labelEnd = -Infinity;
     const events = scalingEvents(shown).map((e) => {
-        const labelX = Math.min(x(e.t) + 6, width - M.right - 36);
+        const labelX = Math.min(x(e.t) + 6, width - M.right - eventLabel(e.from, e.to).length * 7);
         const label = labelX > labelEnd;
-        if (label) labelEnd = labelX + 42;
+        if (label) labelEnd = labelX + eventLabel(e.from, e.to).length * 8;
         return { ...e, labelX, label };
     });
 
@@ -102,7 +103,7 @@ export function RuleTimeline({ points, threshold, above, calm = false, format, n
     return (
         <div className="ke-rt" ref={box} onMouseMove={(e) => setHoverX(e.clientX - e.currentTarget.getBoundingClientRect().left)} onMouseLeave={() => setHoverX(null)}>
             {!ready ? <div className="ke-empty" style={{ height: HEIGHT }}>Collecting samples…</div> : (
-                <svg width={width} height={HEIGHT} role="img" aria-label={`${name}: now ${format(last.value)}, threshold ${format(threshold)}, ${reps[reps.length - 1]?.replicas ?? 'unknown'} replicas`}>
+                <svg width={width} height={HEIGHT} role="img" aria-label={`${name}: now ${format(last.value)}, threshold ${format(threshold)}, ${stepTitle} ${reps.length ? stepLabel(reps[reps.length - 1].replicas) : 'unknown'}`}>
                     <defs>
                         <linearGradient id="rt-ok" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ke-bar)" stopOpacity=".28" /><stop offset="1" stopColor="var(--ke-bar)" stopOpacity="0" /></linearGradient>
                         <linearGradient id="rt-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={hot} stopOpacity=".5" /><stop offset="1" stopColor={hot} stopOpacity=".12" /></linearGradient>
@@ -125,16 +126,16 @@ export function RuleTimeline({ points, threshold, above, calm = false, format, n
                     <line x1={M.left} x2={width - M.right} y1={thresholdY} y2={thresholdY} className="ke-rt-threshold" />
                     <text x={width - M.right - 8} y={thresholdY + 17} textAnchor="end" className="ke-rt-tag">Threshold {format(threshold)}</text>
 
-                    <text x={M.left - 10} y={rTop - 8} textAnchor="end" className="ke-rt-axis">Replicas</text>
+                    <text x={M.left - 10} y={rTop - 8} textAnchor="end" className="ke-rt-axis">{stepTitle}</text>
                     <line x1={M.left} x2={width - M.right} y1={rBase} y2={rBase} className="ke-rt-grid" />
                     <path d={stepArea} fill="var(--ke-bar)" fillOpacity=".16" />
                     <path d={steps} className="ke-rt-line" stroke="var(--ke-bar)" />
-                    {reps.length > 0 && <text x={M.left - 10} y={ry(reps[reps.length - 1].replicas) + 4} textAnchor="end" className="ke-rt-tag">{reps[reps.length - 1].replicas}</text>}
+                    {reps.length > 0 && <text x={M.left - 10} y={ry(reps[reps.length - 1].replicas) + 4} textAnchor="end" className="ke-rt-tag">{stepLabel(reps[reps.length - 1].replicas)}</text>}
 
                     {events.map((e) => (
                         <g key={e.t}>
                             <line x1={x(e.t)} x2={x(e.t)} y1={M.top} y2={rBase} className="ke-rt-event" />
-                            {e.label && <text x={e.labelX} y={rTop - 8} className="ke-rt-tag">{e.from} → {e.to}</text>}
+                            {e.label && <text x={e.labelX} y={rTop - 8} className="ke-rt-tag">{eventLabel(e.from, e.to)}</text>}
                         </g>
                     ))}
 
@@ -150,7 +151,7 @@ export function RuleTimeline({ points, threshold, above, calm = false, format, n
                 <div className="ke-rt-tip" style={{ left: Math.max(0, Math.min(x(hover.t) + 12, width - 170)) }}>
                     <span>{clock(hover.t)}</span>
                     <b>{hover.value === null ? '—' : format(hover.value)}</b>
-                    <span>{hover.replicas === null ? 'Replicas unknown' : `${hover.replicas} replica${hover.replicas === 1 ? '' : 's'}`}</span>
+                    <span>{hover.replicas === null ? `${stepTitle} unknown` : `${stepTitle}: ${stepLabel(hover.replicas)}`}</span>
                 </div>
             )}
         </div>

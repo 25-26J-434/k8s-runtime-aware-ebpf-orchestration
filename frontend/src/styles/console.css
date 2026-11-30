@@ -396,3 +396,15 @@
 .ke-toast button:hover { color: var(--ke-text); background: var(--kc-hover); }
 @keyframes ke-toast-in { from { opacity: 0; transform: translateX(28px); } }
 @media (prefers-reduced-motion: reduce) { .ke-toast { animation: none; } }
+
+/* Routing: live path, automatic policies */
+.ke-rf { display: block; width: 100%; max-height: 300px; margin: 6px 0 12px; }
+.ke-rf-path { fill: none; stroke: var(--ke-line-2); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.ke-rf-path.on { stroke-width: 2.5; stroke-dasharray: none; }
+.ke-rf-name { fill: var(--ke-text); font-size: 14px; font-weight: 600; }
+.ke-rf-sub { fill: var(--ke-text-3); font-size: 12px; }
+.ke-auto { margin-left: 10px; padding: 1px 8px; font-size: 12px; font-weight: 400; color: var(--ke-accent); border: 1px solid var(--ke-line-2); border-radius: 10px; }
+.ke-auto-field > span:last-child { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ke-text-2); }
+.ke-toast-count.route { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app.console .drawer .form-grid.single-column { grid-template-columns: minmax(0, 1fr); }
+.app.console .drawer .form-field :is(input:not([type=checkbox]), select) { min-width: 0; width: 100%; box-sizing: border-box; }

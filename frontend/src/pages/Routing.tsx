@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { FiAlertTriangle, FiDatabase, FiRefreshCw, FiEdit2, FiEye, FiTrash2, FiX } from 'react-icons/fi';
 import { api } from '../services/api';
 import { RoutingOverview } from '../components/RoutingOverview';
+import { RoutingLive } from '../components/RoutingLive';
+import { fmtUs } from '../lib/format';
+import { ROUTING_METRICS, routingMetricKey, routingMetricLabel, thresholdFromMs, thresholdToMs } from '../lib/routingUnits';
 import './Page.css';
 import './Routing.css';
 
@@ -63,7 +66,7 @@ export function Routing() {
     const [drawerSuccess, setDrawerSuccess] = useState<string | null>(null);
 
     // Supported telemetry metrics (must stay in sync with backend validation)
-    const metricOptions = ['dns_latency', 'disk_io'];
+    const metricOptions = ROUTING_METRICS.map((m) => m.key);
     const strategyOptions = ['best_pod', 'all'];
     const [deleteTarget, setDeleteTarget] = useState<PolicyRecord | null>(null);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -116,7 +119,8 @@ export function Routing() {
         action_backend_port: '',
         action_protocol: 'TCP',
         action_ttl_seconds: '300',
-        action_strategy: 'best_pod',
+        action_strategy: 'all',
+        action_auto: true,
         action_backend_candidates_selector: '',
         action_winner_label: 'redirect-winner=yes',
     };
@@ -219,6 +223,8 @@ export function Routing() {
         return 'unknown';
     };
 
+    const statusText = (status: string) => ({ active: 'Redirecting', expired: 'Restored', unknown: 'Watching' }[status] ?? status);
+
     const hydrateEditForm = (policy: PolicyRecord) => {
         const actionObj = typeof policy.action === 'object' ? (policy.action as any) : {};
         return {
@@ -228,15 +234,16 @@ export function Routing() {
             action_target_namespace: (policy as any).action_target_namespace || policy.namespace || '',
             frontend_service: policy.frontend?.service || policy.frontend_service || '',
             frontend_port: policy.frontend?.port || policy.frontend_service_port || '',
-            telemetry_metric: policy.telemetry?.metric || policy.metric || '',
-            telemetry_violation_threshold: policy.telemetry?.violation_threshold || policy.violation_threshold || '',
-            telemetry_monitor: policy.frontend?.service || policy.frontend_service || policy.telemetry?.monitor_pod_contains || policy.monitor_pod_contains || '',
+            telemetry_metric: routingMetricKey(policy.telemetry?.metric || policy.metric),
+            telemetry_violation_threshold: thresholdToMs(policy.telemetry?.violation_threshold || policy.violation_threshold),
+            telemetry_monitor: policy.telemetry?.monitor_pod_contains || policy.monitor_pod_contains || policy.frontend?.service || policy.frontend_service || '',
             action_type: actionObj.type || policy.action || 'redirect',
             action_backend_selector: actionObj.backend_selector || policy.redirect_backend_label || '',
             action_backend_port: actionObj.backend_port || policy.redirect_backend_port || '',
             action_protocol: actionObj.protocol || policy.redirect_backend_protocol || 'TCP',
             action_ttl_seconds: actionObj.ttl_seconds || policy.ttl_seconds || '',
             action_strategy: actionObj.strategy || (policy as any).strategy || '',
+            action_auto: Boolean(actionObj.auto),
             action_backend_candidates_selector:
                 actionObj.backend_candidates_selector || (policy as any).backend_candidates_selector || '',
             action_winner_label: actionObj.winner_label || (policy as any).winner_label || '',
@@ -408,7 +415,7 @@ export function Routing() {
                 },
                 telemetry: {
                     metric: editForm.telemetry_metric,
-                    violation_threshold: numOrString(editForm.telemetry_violation_threshold),
+                    violation_threshold: thresholdFromMs(editForm.telemetry_violation_threshold),
                     monitor_pod_contains: editForm.telemetry_monitor,
                 },
                 action: {
@@ -420,6 +427,7 @@ export function Routing() {
                     strategy: editForm.action_strategy || '',
                     backend_candidates_selector: editForm.action_backend_candidates_selector || '',
                     winner_label: 'redirect-winner=yes',
+                    auto: Boolean(editForm.action_auto),
                 },
             };
 
@@ -480,7 +488,7 @@ export function Routing() {
         ) {
             body.telemetry = {};
             addIfValue(body.telemetry, 'metric', editForm.telemetry_metric);
-            const threshold = numOrString(editForm.telemetry_violation_threshold);
+            const threshold = thresholdFromMs(editForm.telemetry_violation_threshold);
             if (threshold !== undefined) addIfValue(body.telemetry, 'violation_threshold', threshold);
             addIfValue(body.telemetry, 'monitor_pod_contains', editForm.telemetry_monitor);
             if (!Object.keys(body.telemetry).length) delete body.telemetry;
@@ -510,7 +518,8 @@ export function Routing() {
             addIfValue(body.action, 'backend_candidates_selector', editForm.action_backend_candidates_selector);
             if (!Object.keys(body.action).length) delete body.action;
             else {
-                body.action.winner_label = selectedPolicy?.action?.winner_label || 'redirect-winner=yes';
+                body.action.winner_label = (selectedPolicy as any)?.action?.winner_label || 'redirect-winner=yes';
+                body.action.auto = Boolean(editForm.action_auto);
             }
         }
 
@@ -561,6 +570,16 @@ export function Routing() {
 
     useEffect(() => {
         fetchPolicies();
+        // Keep the live panel current without the loading state
+        const id = setInterval(async () => {
+            try {
+                const response = await api.getPolicies();
+                setPolicies(Array.isArray(response) ? response : []);
+            } catch {
+                /* the Reload button reports errors */
+            }
+        }, 3000);
+        return () => clearInterval(id);
     }, []);
 
     useEffect(() => {
@@ -576,15 +595,6 @@ export function Routing() {
             fetchClusterSummary();
         }
     }, [clusterSummary, drawerMode]);
-
-    useEffect(() => {
-        if (editForm.frontend_service) {
-            setEditForm((prev: any) => ({
-                ...prev,
-                telemetry_monitor: prev.frontend_service,
-            }));
-        }
-    }, [editForm.frontend_service]);
 
     const formattedUpdated = useMemo(() => {
         if (!lastUpdated) return '';
@@ -657,14 +667,14 @@ export function Routing() {
                                 return (
                                     <tr key={policy.id || policy.policy_name}>
                                         <td data-label="Policy">
-                                            <div className="cell-main">{policy.policy_name || '—'}</div>
+                                            <div className="cell-main">{policy.policy_name || '—'}{(policy as any).action?.auto && <span className="ke-auto">Automatic</span>}</div>
                                         </td>
                                         <td data-label="Scope">{policy.scope || 'local'}</td>
                                         <td data-label="Status">
-                                            <span className={`status-pill ${status}`}>{status}</span>
+                                            <span className={`status-pill ${status}`}>{statusText(status)}</span>
                                         </td>
-                                        <td data-label="Metric">{resolveMetric(policy)}</td>
-                                        <td data-label="Threshold">{resolveThreshold(policy)}</td>
+                                        <td data-label="Metric">{routingMetricLabel(String(resolveMetric(policy)))}</td>
+                                        <td data-label="Threshold">{Number.isFinite(Number(resolveThreshold(policy))) ? fmtUs(Number(resolveThreshold(policy))) : '—'}</td>
                                         <td data-label="TTL (s)">{resolveTtl(policy)}</td>
                                         <td className="table-actions" data-label="Actions">
                                             <button
@@ -741,11 +751,17 @@ export function Routing() {
         return `${k}=${v}`;
     };
 
+    const monitorOptions = (ns: string, current?: string) => {
+        const apps = podsForNamespace(ns).map((p: any) => p.labels?.app).filter(Boolean);
+        return [...new Set([...(current ? [current] : ['']), ...apps])].sort();
+    };
+
     const backendPortForSelector = (ns: string, selector: string) => {
         if (!selector) return '';
         const svc = servicesForNamespace(ns).find((s: any) => selectorFromService(s) === selector);
         if (svc?.ports?.length) {
-            const port = svc.ports[0]?.port;
+            // Traffic is sent to the pods, so use the port they listen on
+            const port = svc.ports[0]?.targetPort || svc.ports[0]?.port;
             if (port) return port;
         }
         const pod = podsForNamespace(ns).find((p: any) => p.labels?.app && `app=${p.labels.app}` === selector);
@@ -764,13 +780,15 @@ export function Routing() {
 
             <RoutingOverview
                 policies={policies.map((p) => ({
-                    status: policyStatusLabel(p),
-                    metric: String(resolveMetric(p) ?? '—'),
+                    status: statusText(policyStatusLabel(p)).toLowerCase(),
+                    metric: routingMetricLabel(String(resolveMetric(p) ?? '—')),
                     entry: p.frontend?.service || p.frontend_service || '—',
                     namespace: p.namespace || '—',
                 }))}
                 services={clusterSummary?.services?.length}
             />
+
+            <RoutingLive policies={policies} />
 
             <div className="routing-card">
                 <div className="card-title">
@@ -960,13 +978,13 @@ export function Routing() {
                                     <option value="">Select metric</option>
                                     {metricOptions.map((m) => (
                                         <option key={m} value={m}>
-                                            {m}
+                                            {routingMetricLabel(m)}
                                         </option>
                                     ))}
                                 </select>
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Violation Threshold</span>
+                                <span className="form-label">Violation Threshold (ms)</span>
                                 <input
                                     type="number"
                                     value={editForm.telemetry_violation_threshold || ''}
@@ -979,14 +997,17 @@ export function Routing() {
                                 />
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Monitor Selector</span>
-                                <input
-                                    type="text"
-                                    value={editForm.frontend_service || selectedPolicy?.frontend?.service || ''}
-                                    readOnly
-                                    disabled
-                                    title="Monitor selector mirrors frontend service"
-                                />
+                                <span className="form-label">Measured at (calling service)</span>
+                                <select
+                                    value={editForm.telemetry_monitor || ''}
+                                    onChange={(e) => setEditForm((prev: any) => ({ ...prev, telemetry_monitor: e.target.value }))}
+                                    title="RTT and DNS latency are measured at the pod that makes the request, so choose the caller."
+                                    aria-label="Measured at"
+                                >
+                                    {monitorOptions(editForm.namespace || '', editForm.telemetry_monitor).map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </select>
                             </label>
                             <label className="form-field">
                                 <span className="form-label">Target Selector Namespace</span>
@@ -1049,7 +1070,7 @@ export function Routing() {
                                 </select>
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Target Sector's Port</span>
+                                <span className="form-label">Target port</span>
                                 <input
                                     type="text"
                                     value={editForm.action_backend_port || ''}
@@ -1127,6 +1148,10 @@ export function Routing() {
                                         );
                                     })}
                                 </select>
+                            </label>
+                            <label className="form-field ke-auto-field">
+                                <span className="form-label">Apply automatically</span>
+                                <span><input type="checkbox" checked={Boolean(editForm.action_auto)} onChange={(e) => setEditForm((prev: any) => ({ ...prev, action_auto: e.target.checked }))} /> Redirect when the threshold is exceeded for 10 seconds</span>
                             </label>
                             <label className="form-field">
                                 <span className="form-label">Winner Pod Label</span>
@@ -1281,13 +1306,13 @@ export function Routing() {
                                     <option value="">Select metric</option>
                                     {metricOptions.map((m) => (
                                         <option key={m} value={m}>
-                                            {m}
+                                            {routingMetricLabel(m)}
                                         </option>
                                     ))}
                                 </select>
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Violation Threshold *</span>
+                                <span className="form-label">Violation Threshold (ms) *</span>
                                 <input
                                     type="number"
                                     value={editForm.telemetry_violation_threshold || ''}
@@ -1301,15 +1326,17 @@ export function Routing() {
                                 />
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Monitor Selector *</span>
-                                <input
-                                    type="text"
-                                    value={editForm.frontend_service || ''}
-                                    readOnly
-                                    disabled
-                                    required
-                                    title="Monitor selector mirrors frontend service"
-                                />
+                                <span className="form-label">Measured at (calling service) *</span>
+                                <select
+                                    value={editForm.telemetry_monitor || ''}
+                                    onChange={(e) => setEditForm((prev: any) => ({ ...prev, telemetry_monitor: e.target.value }))}
+                                    title="RTT and DNS latency are measured at the pod that makes the request, so choose the caller."
+                                    aria-label="Measured at"
+                                >
+                                    {monitorOptions(editForm.namespace || '', editForm.telemetry_monitor).map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </select>
                             </label>
                             <label className="form-field">
                                 <span className="form-label">Target Selector Namespace</span>
@@ -1372,7 +1399,7 @@ export function Routing() {
                                 </select>
                             </label>
                             <label className="form-field">
-                                <span className="form-label">Target Sector's Port *</span>
+                                <span className="form-label">Target port *</span>
                                 <input
                                     type="number"
                                     value={editForm.action_backend_port || ''}
@@ -1453,6 +1480,10 @@ export function Routing() {
                                         );
                                     })}
                                 </select>
+                            </label>
+                            <label className="form-field ke-auto-field">
+                                <span className="form-label">Apply automatically</span>
+                                <span><input type="checkbox" checked={Boolean(editForm.action_auto)} onChange={(e) => setEditForm((prev: any) => ({ ...prev, action_auto: e.target.checked }))} /> Redirect when the threshold is exceeded for 10 seconds</span>
                             </label>
                             <label className="form-field">
                                 <span className="form-label">Winner Pod Label</span>
