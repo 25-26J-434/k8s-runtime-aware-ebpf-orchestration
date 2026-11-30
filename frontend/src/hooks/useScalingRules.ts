@@ -58,7 +58,13 @@ export function useScalingRules(node?: string, refreshInterval = 15000) {
         fetchAll();
         if (refreshInterval > 0) {
             const id = setInterval(fetchAll, refreshInterval);
-            return () => clearInterval(id);
+            // Browsers slow timers in background tabs: refresh on return
+            const onVisible = () => { if (!document.hidden) void fetchAll(); };
+            document.addEventListener('visibilitychange', onVisible);
+            return () => {
+                clearInterval(id);
+                document.removeEventListener('visibilitychange', onVisible);
+            };
         }
         return undefined;
     }, [fetchAll, refreshInterval]);

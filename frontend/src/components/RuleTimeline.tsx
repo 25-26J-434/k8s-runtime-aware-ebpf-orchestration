@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { scalingEvents, type ScalingPoint } from '../lib/scalingHistory';
 
 const WINDOW_MS = 5 * 60_000;
+/** Longer than this between samples means polling was paused: leave a gap, do not guess. */
+const GAP_MS = 20_000;
 const M = { left: 62, right: 16, top: 16 };
 const SIGNAL_H = 190;
 const GAP = 34;
@@ -17,9 +19,19 @@ function niceMax(v: number): number {
     return ([1, 2, 5, 10].find((m) => m * p >= v) ?? 10) * p;
 }
 
+/** Splits points wherever samples are missing. */
+export function segments<T extends { t: number }>(points: T[]): T[][] {
+    const out: T[][] = [];
+    points.forEach((p, i) => {
+        if (i === 0 || p.t - points[i - 1].t > GAP_MS) out.push([]);
+        out[out.length - 1].push(p);
+    });
+    return out;
+}
+
 /** A rule's signal against its threshold, with replicas below on the same time axis. */
-export function RuleTimeline({ points, threshold, above, format, name }: {
-    points: ScalingPoint[]; threshold: number; above: boolean; format: (v: number) => string; name: string;
+export function RuleTimeline({ points, threshold, above, calm = false, format, name }: {
+    points: ScalingPoint[]; threshold: number; above: boolean; calm?: boolean; format: (v: number) => string; name: string;
 }) {
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(800);
@@ -56,12 +68,26 @@ export function RuleTimeline({ points, threshold, above, format, name }: {
     const rMax = Math.max(2, ...reps.map((p) => p.replicas));
     const ry = (n: number) => rBase - (n / rMax) * (REPLICA_H - 8);
 
-    const line = valid.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
-    const area = ready ? `${line}L${x(valid[valid.length - 1].t)},${sBase}L${x(valid[0].t)},${sBase}Z` : '';
-    const steps = reps.map((p, i) => (i ? `H${x(p.t).toFixed(1)}V${ry(p.replicas).toFixed(1)}` : `M${x(p.t).toFixed(1)},${ry(p.replicas).toFixed(1)}`)).join('');
-    const stepArea = reps.length > 1 ? `${steps}V${rBase}H${x(reps[0].t)}Z` : '';
-    const events = scalingEvents(shown);
+    const px = (n: number) => n.toFixed(1);
+    const draw = (seg: typeof valid) => seg.map((p, i) => `${i ? 'L' : 'M'}${px(x(p.t))},${px(y(p.value))}`).join('');
+    const valueSegs = segments(valid);
+    const line = valueSegs.map(draw).join('');
+    const area = valueSegs.map((s) => `${draw(s)}L${px(x(s[s.length - 1].t))},${sBase}L${px(x(s[0].t))},${sBase}Z`).join('');
+    const drawSteps = (seg: typeof reps) => seg.map((p, i) => (i ? `H${px(x(p.t))}V${px(ry(p.replicas))}` : `M${px(x(p.t))},${px(ry(p.replicas))}`)).join('');
+    const repSegs = segments(reps);
+    const steps = repSegs.map(drawSteps).join('');
+    const stepArea = repSegs.map((s) => `${drawSteps(s)}V${rBase}H${px(x(s[0].t))}Z`).join('');
 
+    // Label an event only where it does not run into the previous label
+    let labelEnd = -Infinity;
+    const events = scalingEvents(shown).map((e) => {
+        const labelX = Math.min(x(e.t) + 6, width - M.right - 36);
+        const label = labelX > labelEnd;
+        if (label) labelEnd = labelX + 42;
+        return { ...e, labelX, label };
+    });
+
+    const hot = calm ? 'var(--ke-bar)' : 'var(--ke-warn)';
     const breached = (v: number) => (above ? v > threshold : v < threshold);
     const last = valid[valid.length - 1];
     const ticks = [0, 0.5, 1].map((f) => f * yMax);
@@ -79,7 +105,7 @@ export function RuleTimeline({ points, threshold, above, format, name }: {
                 <svg width={width} height={HEIGHT} role="img" aria-label={`${name}: now ${format(last.value)}, threshold ${format(threshold)}, ${reps[reps.length - 1]?.replicas ?? 'unknown'} replicas`}>
                     <defs>
                         <linearGradient id="rt-ok" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ke-bar)" stopOpacity=".28" /><stop offset="1" stopColor="var(--ke-bar)" stopOpacity="0" /></linearGradient>
-                        <linearGradient id="rt-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ke-warn)" stopOpacity=".5" /><stop offset="1" stopColor="var(--ke-warn)" stopOpacity=".12" /></linearGradient>
+                        <linearGradient id="rt-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={hot} stopOpacity=".5" /><stop offset="1" stopColor={hot} stopOpacity=".12" /></linearGradient>
                         <clipPath id="rt-in"><rect x={M.left} y={above ? thresholdY : M.top - 4} width={plotW} height={above ? sBase - thresholdY + 2 : thresholdY - M.top + 4} /></clipPath>
                         <clipPath id="rt-out"><rect x={M.left} y={breachTop - (above ? 4 : 0)} width={plotW} height={breachH + 4} /></clipPath>
                     </defs>
@@ -94,12 +120,12 @@ export function RuleTimeline({ points, threshold, above, format, name }: {
                     <path d={area} fill="url(#rt-ok)" clipPath="url(#rt-in)" />
                     <path d={area} fill="url(#rt-hot)" clipPath="url(#rt-out)" />
                     <path d={line} className="ke-rt-line" stroke="var(--ke-bar)" clipPath="url(#rt-in)" />
-                    <path d={line} className="ke-rt-line" stroke="var(--ke-warn)" clipPath="url(#rt-out)" />
+                    <path d={line} className="ke-rt-line" stroke={hot} clipPath="url(#rt-out)" />
 
                     <line x1={M.left} x2={width - M.right} y1={thresholdY} y2={thresholdY} className="ke-rt-threshold" />
                     <text x={width - M.right - 8} y={thresholdY + 17} textAnchor="end" className="ke-rt-tag">Threshold {format(threshold)}</text>
 
-                    <text x={M.left} y={rTop - 8} className="ke-rt-axis">Replicas</text>
+                    <text x={M.left - 10} y={rTop - 8} textAnchor="end" className="ke-rt-axis">Replicas</text>
                     <line x1={M.left} x2={width - M.right} y1={rBase} y2={rBase} className="ke-rt-grid" />
                     <path d={stepArea} fill="var(--ke-bar)" fillOpacity=".16" />
                     <path d={steps} className="ke-rt-line" stroke="var(--ke-bar)" />
@@ -108,11 +134,11 @@ export function RuleTimeline({ points, threshold, above, format, name }: {
                     {events.map((e) => (
                         <g key={e.t}>
                             <line x1={x(e.t)} x2={x(e.t)} y1={M.top} y2={rBase} className="ke-rt-event" />
-                            <text x={Math.min(x(e.t) + 6, width - M.right - 34)} y={rTop - 8} className="ke-rt-tag">{e.from} → {e.to}</text>
+                            {e.label && <text x={e.labelX} y={rTop - 8} className="ke-rt-tag">{e.from} → {e.to}</text>}
                         </g>
                     ))}
 
-                    <circle cx={x(last.t)} cy={y(last.value)} r="5" fill={breached(last.value) ? 'var(--ke-warn)' : 'var(--ke-bar)'} stroke="var(--ke-panel)" strokeWidth="2" />
+                    <circle cx={x(last.t)} cy={y(last.value)} r="5" fill={breached(last.value) ? hot : 'var(--ke-bar)'} stroke="var(--ke-panel)" strokeWidth="2" />
 
                     {timeTicks.map((t, i) => (
                         <text key={i} x={x(t)} y={HEIGHT - 6} textAnchor={i === 0 ? 'start' : i === 3 ? 'end' : 'middle'} className="ke-rt-axis">{clock(t)}</text>

@@ -116,11 +116,13 @@ export function ScalingRules() {
         const latest = ruleEnabled ? latestMetrics[metricKey] : undefined;
         const latestValue = ruleEnabled ? (latest?.value ?? active.lastValue) : undefined;
         const hasLastAction = ruleEnabled && Boolean(active.lastAction && active.lastAction !== 'noop' && active.lastActionAt);
-        const isStaleAction = hasLastAction && dep && active.lastTo !== undefined && dep.replicas !== active.lastTo;
-        const lastActionText = hasLastAction && !isStaleAction
-            ? `${active.lastAction}${active.lastFrom !== undefined && active.lastTo !== undefined ? ` (${active.lastFrom}→${active.lastTo})` : ''}`
+        const changedSince = hasLastAction && dep && active.lastTo !== undefined && dep.replicas !== active.lastTo;
+        const lastActionText = hasLastAction
+            ? `${active.lastAction === 'scale_down' ? 'Scaled down' : 'Scaled up'}${active.lastFrom !== undefined && active.lastTo !== undefined ? ` ${active.lastFrom} → ${active.lastTo}` : ''}`
             : '—';
-        const lastActionAt = hasLastAction && !isStaleAction ? new Date(active.lastActionAt as string).toLocaleString() : '';
+        const lastActionAt = hasLastAction
+            ? `${new Date(active.lastActionAt as string).toLocaleString()}${changedSince ? `, now ${dep.replicas}` : ''}`
+            : '';
 
         return { active, ruleEnabled, dep, latestValue, lastActionText, lastActionAt };
     }, [rules, selectedId, deployments, latestMetrics]);
