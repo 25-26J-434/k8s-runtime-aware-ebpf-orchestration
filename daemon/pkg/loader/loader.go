@@ -95,19 +95,19 @@ func AttachDNSProbes() error {
 	}
 	log.Println("[Loader] Attached kprobe to udp_sendmsg")
 
-	// Attach kprobe to udp_recvmsg
+	// Attach kprobe to __udp_enqueue_schedule_skb (reply reaches the socket)
 	endProg := DNSObjs.Programs["dns_end_probe"]
 	if endProg == nil {
 		dnsStartLink.Close()
 		return fmt.Errorf("program 'dns_end_probe' not found")
 	}
 
-	dnsEndLink, err = link.Kprobe("udp_recvmsg", endProg, nil)
+	dnsEndLink, err = link.Kprobe("__udp_enqueue_schedule_skb", endProg, nil)
 	if err != nil {
 		dnsStartLink.Close()
-		return fmt.Errorf("failed to attach kprobe to udp_recvmsg: %w", err)
+		return fmt.Errorf("failed to attach kprobe to __udp_enqueue_schedule_skb: %w", err)
 	}
-	log.Println("[Loader] Attached kprobe to udp_recvmsg")
+	log.Println("[Loader] Attached kprobe to __udp_enqueue_schedule_skb")
 
 	log.Println("[Loader] All DNS kprobes attached successfully")
 	return nil

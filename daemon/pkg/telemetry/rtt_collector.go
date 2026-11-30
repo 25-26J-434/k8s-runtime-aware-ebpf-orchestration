@@ -120,36 +120,31 @@ func StartRTTCollector() {
 			continue
 		}
 
-		if len(record.RawSample) < 20 { // 4+4+4+8 = 20 bytes
+		if len(record.RawSample) < rttEventSize {
 			log.Printf("[RTT Collector] Record too small: %d bytes", len(record.RawSample))
 			continue
 		}
 
 		event := parseRTTEvent(record.RawSample)
 
-		rttMs := float64(event.RTTNs) / 1e6
-		if rttMs < 0.1 || rttMs > 60000 {
-			log.Printf("[RTT] Skipping unrealistic RTT: %.2fms (PID=%d)", rttMs, event.Pid)
-			continue
-		}
-
 		updateRTTMetrics(event)
 
-		srcIP := intToIP(event.SAddr)
-		dstIP := intToIP(event.DAddr)
-		rttUs := float64(event.RTTNs) / 1000.0
-
-		log.Printf("[RTT] PID=%d %s -> %s RTT=%.2fμs (%.3fms)",
-			event.Pid, srcIP, dstIP, rttUs, rttMs)
+		if verboseLogs {
+			log.Printf("[RTT] PID=%d %s -> %s RTT=%.3fms",
+				event.Pid, intToIP(event.SAddr), intToIP(event.DAddr), float64(event.RTTNs)/1e6)
+		}
 	}
 }
+
+// rttEventSize matches struct rtt_event in rtt.c: three uint32, 4 bytes of padding, one uint64.
+const rttEventSize = 24
 
 func parseRTTEvent(data []byte) RTTEvent {
 	var event RTTEvent
 	event.Pid = binary.LittleEndian.Uint32(data[0:4])
 	event.SAddr = binary.LittleEndian.Uint32(data[4:8])
 	event.DAddr = binary.LittleEndian.Uint32(data[8:12])
-	event.RTTNs = binary.LittleEndian.Uint64(data[12:20])
+	event.RTTNs = binary.LittleEndian.Uint64(data[16:24])
 	return event
 }
 
