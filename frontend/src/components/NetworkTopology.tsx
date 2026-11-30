@@ -2,7 +2,9 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { useMetrics } from '../hooks/useMetrics';
 import { api, API_BASE } from '../services/api';
 import { topologyWebSocket } from '../services/websocket';
-import { getPodRaw, num, useTelemetryVersion } from '../lib/telemetry';
+import { getPodRaw, getPodRecent, num, useTelemetryVersion } from '../lib/telemetry';
+import { podHealth } from '../lib/recentPodMetrics';
+import { PodLabeler } from '../lib/podLabel';
 import { fmtInt, fmtNs } from '../lib/format';
 import { drawTopology, stepTopology, type Zone } from './topologyCanvas';
 import { 
@@ -31,6 +33,8 @@ const NS_PALETTE = [
 export interface PodNode {
     id: string;
     name: string;
+    /** Short name drawn on the map. */
+    label?: string;
     namespace: string;
     node?: string;
     x: number;
@@ -110,6 +114,7 @@ export function NetworkTopology() {
     const podsRef = useRef<PodNode[]>([]);
     const zonesRef = useRef<Zone[]>([]);
     const layoutKeyRef = useRef('');
+    const labelerRef = useRef(new PodLabeler());
     const dragIdRef = useRef<string | null>(null);
     const sceneRef = useRef<any>(null);
     const [hiddenNs, setHiddenNs] = useState<Set<string>>(new Set());
@@ -118,6 +123,7 @@ export function NetworkTopology() {
     const [draggedPod, setDraggedPod] = useState<PodNode | null>(null);
     const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
     const [isPaused, setIsPaused] = useState(false);
+    const [showNsLinks, setShowNsLinks] = useState(false);
     const [showMigrationAdvisor, setShowMigrationAdvisor] = useState(false);
     const [showThresholdPanel, setShowThresholdPanel] = useState(false);
     const [viewMode, setViewMode] = useState<'node' | 'cluster'>('cluster');
@@ -294,12 +300,8 @@ export function NetworkTopology() {
                 list.forEach((pod: any, k: number) => {
                     const id = `${ns}/${pod.name}`;
                     const raw = getPodRaw(id);
-                    const dnsUs = (num(raw?.dns_latency?.avg_latency_ns) ?? 0) / 1000;
-                    const retrans = raw?.tcp_metrics?.retransmissions || 0;
-                    const loss = raw?.tcp_metrics?.packet_loss || 0;
-                    const health: PodNode['health'] =
-                        dnsUs > thresholds.dns_latency_critical || retrans > 5 || loss > 3 ? 'critical'
-                            : dnsUs > thresholds.dns_latency_high || retrans > 1 || loss > 1 ? 'warning' : 'good';
+                    const recent = getPodRecent(node.name, id);
+                    const health = podHealth(recent, thresholds.dns_latency_critical, thresholds.dns_latency_high);
                     const old = keepPositions ? prev.get(id) : undefined;
                     const r = 20 + 17 * Math.sqrt(k);
                     next.push({
@@ -308,7 +310,7 @@ export function NetworkTopology() {
                         y: old?.y ?? ay + Math.sin(k * 2.4) * r,
                         vx: 0, vy: 0, health, connections: 0,
                         metrics: {
-                            dns_latency: dnsUs, tcp_retransmissions: retrans, packet_loss: loss,
+                            dns_latency: recent.dnsLatencyUs, tcp_retransmissions: recent.retransmissions, packet_loss: recent.packetLoss,
                             events: (raw?.dns_latency?.total_events || 0) + (raw?.tcp_metrics?.total_events || 0),
                         },
                     });
@@ -316,6 +318,14 @@ export function NetworkTopology() {
             });
             return zone;
         });
+
+        // Number replicas across the whole cluster so labels match in every view
+        const clusterPods = allNodes.flatMap((n: any) => (n.pods || []).map((p: any) => {
+            const namespace = p.namespace || 'default';
+            return { id: `${namespace}/${p.name}`, name: p.name as string, namespace };
+        }));
+        const labels = labelerRef.current.label(clusterPods.length ? clusterPods : next);
+        next.forEach((p) => { p.label = labels.get(p.id); });
 
         const byId = new Map(next.map((p) => [p.id, p]));
         const links = new Map<string, Connection>();
@@ -458,8 +468,8 @@ export function NetworkTopology() {
 
     // One render loop for the component's lifetime; it reads the latest state from refs.
     useEffect(() => {
-        sceneRef.current = { connections, selectedId: selectedPod?.id ?? null, isPaused, nsColors: namespaceColorMap, hiddenNs, hoverId: hover?.pod.id ?? null };
-    }, [connections, selectedPod, isPaused, namespaceColorMap, hiddenNs, hover]);
+        sceneRef.current = { connections, selectedId: selectedPod?.id ?? null, isPaused, nsColors: namespaceColorMap, hiddenNs, showNsLinks, hoverId: hover?.pod.id ?? null };
+    }, [connections, selectedPod, isPaused, namespaceColorMap, hiddenNs, showNsLinks, hover]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -658,6 +668,12 @@ export function NetworkTopology() {
                         {isPaused ? <FiRefreshCw /> : ''}
                         {isPaused ? 'Resume' : 'Pause'}
                     </button>
+                    <button
+                        className={`control-btn-pro ${showNsLinks ? 'active' : ''}`}
+                        onClick={() => setShowNsLinks(!showNsLinks)}
+                    >
+                        Namespace Links
+                    </button>
                     <button 
                         className={`control-btn-pro ${showMigrationAdvisor ? 'active' : ''}`}
                         onClick={() => { setShowMigrationAdvisor(!showMigrationAdvisor); setSelectedPod(null); }}
@@ -723,8 +739,8 @@ export function NetworkTopology() {
                             <dl className="ke-kv">
                                 <div><dt>Namespace</dt><dd>{hover.pod.namespace}</dd></div>
                                 <div><dt>Node</dt><dd>{hover.pod.node}</dd></div>
-                                <div><dt>DNS average</dt><dd>{hover.pod.metrics.dns_latency ? fmtNs(hover.pod.metrics.dns_latency * 1000) : '—'}</dd></div>
-                                <div><dt>Retransmissions / loss</dt><dd>{fmtInt(hover.pod.metrics.tcp_retransmissions)} / {fmtInt(hover.pod.metrics.packet_loss)}</dd></div>
+                                <div><dt>DNS recent</dt><dd>{hover.pod.metrics.dns_latency ? fmtNs(hover.pod.metrics.dns_latency * 1000) : '—'}</dd></div>
+                                <div><dt>Retransmissions / loss (15 s)</dt><dd>{fmtInt(hover.pod.metrics.tcp_retransmissions)} / {fmtInt(hover.pod.metrics.packet_loss)}</dd></div>
                                 <div><dt>Connected pods</dt><dd>{hover.pod.connections}</dd></div>
                             </dl>
                         </div>
@@ -734,7 +750,7 @@ export function NetworkTopology() {
                         <span><i style={{ background: '#d9a036' }} />Warning</span>
                         <span><i style={{ background: '#e5565f' }} />Critical</span>
                         <span><i className="line" style={{ background: '#dfe7f3' }} />Observed TCP connection</span>
-                        <span><i className="line" style={{ background: '#5a5a5a' }} />Same namespace</span>
+                        {showNsLinks && <span><i className="line" style={{ background: '#5a5a5a' }} />Same namespace</span>}
                     </div>
                     {pods.length === 0 && (
                         <div className="topology-empty">
@@ -775,6 +791,10 @@ export function NetworkTopology() {
                         {selectedPodMetrics?.dns_latency && (
                             <div className="metrics-section">
                                 <h4>DNS Metrics</h4>
+                                <div className="panel-metric">
+                                    <span>Recent Latency:</span>
+                                    <span>{selectedPod.metrics.dns_latency ? fmtNs(selectedPod.metrics.dns_latency * 1000) : '—'}</span>
+                                </div>
                                 <div className="panel-metric">
                                     <span>Avg Latency:</span>
                                     <span>{fmtNs(num(selectedPodMetrics.dns_latency?.avg_latency_ns))}</span>

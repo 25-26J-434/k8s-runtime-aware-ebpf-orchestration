@@ -6,6 +6,7 @@
  * from consecutive snapshots.
  */
 import { useSyncExternalStore } from 'react';
+import { RecentPodTracker, type RecentPodMetrics } from './recentPodMetrics';
 
 export interface Sample {
     t: number;
@@ -48,6 +49,7 @@ interface NodeHistory {
 }
 
 const nodes = new Map<string, NodeHistory>();
+const recentPods = new RecentPodTracker();
 const listeners = new Set<() => void>();
 let version = 0;
 let lastMessageAt = 0;
@@ -133,6 +135,12 @@ function ingest(key: string, raw: any) {
     if (h.prev && (h.prev.raw?.timestamp === raw.timestamp || t - h.prev.t < 900)) return;
     h.samples = [...h.samples.slice(-(MAX_SAMPLES - 1)), buildSample(t, raw, h.prev)];
     h.prev = { t, raw };
+    recentPods.record(raw.node_name || key, raw.pods, t);
+}
+
+/** Recent (about 15 s) pod metrics, as measured by the node the pod runs on. */
+export function getPodRecent(nodeName: string, podKey: string): RecentPodMetrics {
+    return recentPods.get(nodeName, podKey, Date.now());
 }
 
 export function recordClusterMessage(message: any) {

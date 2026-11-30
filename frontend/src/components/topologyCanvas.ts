@@ -11,6 +11,7 @@ interface Scene {
     isPaused: boolean;
     nsColors: Record<string, { fill: string; stroke: string; label: string }>;
     hiddenNs: Set<string>;
+    showNsLinks: boolean;
 }
 
 const FONT = '"Geist Variable", system-ui, sans-serif';
@@ -161,7 +162,8 @@ export function drawTopology(ctx: CanvasRenderingContext2D, all: PodNode[], zone
         ctx.stroke();
         ctx.restore();
 
-        // Same-namespace mesh
+        // Same-namespace mesh: grouping only, not observed traffic
+        if (!scene.showNsLinks) return;
         ctx.save();
         ctx.strokeStyle = c.stroke.replace('0.30)', '0.26)');
         ctx.lineWidth = 1;
@@ -315,7 +317,7 @@ export function drawTopology(ctx: CanvasRenderingContext2D, all: PodNode[], zone
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = `${active ? 600 : 500} 11px ${FONT}`;
-        const name = active || pod.name.length <= 15 ? pod.name : `${pod.name.slice(0, 13)}…`;
+        const name = active ? pod.name : pod.label ?? pod.name;
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(10,10,10,.9)';
         ctx.strokeText(name, pod.x, pod.y + r + 6);
