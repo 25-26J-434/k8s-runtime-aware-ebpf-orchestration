@@ -1,0 +1,49 @@
+# Workloads for the scaling demo (scripts/demo.sh).
+# payment makes DNS lookups; orders opens TCP connections.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: payment}
+  template:
+    metadata:
+      labels: {app: payment}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; sleep 1; done"]
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: orders}
+  template:
+    metadata:
+      labels: {app: orders}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.36
+          # Any reachable TCP endpoint works; the API server exists in every cluster.
+          command: ["sh", "-c", "while true; do wget -q -T 5 -O /dev/null http://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT 2>/dev/null; sleep 1; done"]
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
