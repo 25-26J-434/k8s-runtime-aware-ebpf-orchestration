@@ -1015,3 +1015,27 @@ h2.na-card-title .na-card-icon {
   .na-rule-builder { grid-template-columns: 1fr; }
   .na-channels-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* Notification page alignment, scoped to outrank the shared console theme */
+.app.console .notif-alerts-page .na-rules-header { align-items: center; }
+.app.console .notif-alerts-page .na-rules-header .na-card-title { margin: 0; }
+.app.console .notif-alerts-page .na-rules-header { margin-bottom: 14px; }
+.app.console .notif-alerts-page .na-rules-table { margin-bottom: 0; }
+.app.console .notif-alerts-page .na-rules-table tbody tr:last-child td { border-bottom: 0; }
+.app.console .notif-alerts-page .na-rules-table td { white-space: nowrap; }
+.app.console .notif-alerts-page .na-rules-table td:nth-child(5) { white-space: normal; overflow-wrap: anywhere; }
+.app.console .notif-alerts-page .na-channels-grid { grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); }
+.app.console .notif-alerts-page .na-chan-card { border-radius: 8px; background: var(--ke-panel-2); border-color: var(--ke-line); }
+.app.console .notif-alerts-page .na-chan-card::before { display: none; }
+.app.console .notif-alerts-page .na-chan-card:hover { transform: none; box-shadow: none; border-color: var(--ke-line-2); }
+.app.console .notif-alerts-page .na-chan-card-off { opacity: 0.7; }
+.app.console .notif-alerts-page .na-chan-name,
+.app.console .notif-alerts-page .na-chan-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.console .notif-alerts-page .na-chan-type { text-transform: none; font-size: 12px; }
+.app.console .notif-alerts-page .na-chan-url { font-family: inherit; font-size: 12.5px; line-height: 22px; }
+.app.console .notif-alerts-page .na-chan-footer { margin-top: auto; min-height: 36px; }
+.app.console .notif-alerts-page .na-interval input { font: inherit; font-size: 14px; }
+.app.console .notif-alerts-page .na-readiness-chip.paused { color: var(--ke-warn-t); border-color: var(--ke-warn); background: transparent; }
+.app.console .drawer .ext-notif-checkbox { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.app.console .drawer .drawer-footer { bottom: -1.5rem; margin-bottom: -1.5rem; padding: 1rem 0 1.5rem; }
+.app.console .drawer .na-drawer-error { margin-bottom: 1rem; }

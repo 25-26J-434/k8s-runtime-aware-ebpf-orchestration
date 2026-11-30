@@ -2,6 +2,7 @@ import './Page.css';
 import './NotificationsAlerts.css';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { fmtBytes, fmtNum, fmtUs } from '../lib/format';
 import { api, type ExtensionInfo, type ExtensionInput } from '../services/api';
 import { useUnifiedMetricsFromWebSocket } from '../hooks/useMetrics';
 import { FiSave, FiPlusCircle, FiEdit2, FiTrash2, FiChevronRight, FiActivity, FiSend, FiSliders, FiInfo, FiMail, FiEye, FiEyeOff, FiCopy, FiX, FiCheckCircle } from 'react-icons/fi';
@@ -16,6 +17,25 @@ type NewThresholdForm = Omit<ThresholdRow, 'id'> & { node_name?: string; pod_nam
 
 function genId(): string {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/** Threshold with a readable unit, e.g. 100000 µs as "100 ms". */
+function formatThreshold(metric: string, value: number | undefined): string {
+    if (value === undefined || value === null || Number.isNaN(Number(value))) return '—';
+    const v = Number(value);
+    if (metric === 'dns_latency' || metric === 'rtt' || metric === 'sched_latency') return fmtUs(v);
+    if (metric === 'node_system') return `${fmtNum(v)}%`;
+    if (metric === 'disk_io') return fmtBytes(v);
+    return fmtNum(v);
+}
+
+/** Webhook URLs are credentials, so only the host is shown. */
+function maskWebhook(url: string): string {
+    try {
+        return `${new URL(url).host}/••••••`;
+    } catch {
+        return '••••••';
+    }
 }
 
 /** Email validation (aligned with backend expectation: valid address format). */
@@ -119,7 +139,7 @@ function NotificationThresholdsTable({
 }
 
 export function Extensions() {
-    const { extensionName } = useParams<{ extensionName?: string }>();
+    const { name: extensionName } = useParams<{ name?: string }>();
     const navigate = useNavigate();
     const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
     const [loading, setLoading] = useState(true);
@@ -257,16 +277,20 @@ export function Extensions() {
 
     // Accepts an optional configOverride so drawers can pass the freshly-built
     // config directly, avoiding the async state-update timing issue.
-    const handleSaveConfig = async (configOverride?: Record<string, unknown>, label?: string, triggerEval = false) => {
-        if (!selected || !ext) return;
+    useEffect(() => {
+        setError(null);
+    }, [drawerOpen]);
+
+    const handleSaveConfig = async (configOverride?: Record<string, unknown>, label?: string, triggerEval = false): Promise<boolean> => {
+        if (!selected || !ext) return false;
         if (triggerEval && selected === 'notification') {
             const base = configOverride ?? config;
             const wh = Array.isArray(base.webhooks) ? (base.webhooks as WebhookRow[]) : [];
             const th = Array.isArray(base.thresholds) ? (base.thresholds as ThresholdRow[]) : [];
             const channelOk = wh.some(w => w.enabled !== false && w.url) || base.email_enabled === true;
             const ruleOk = th.some(t => Number(t.threshold_value) > 0);
-            if (!channelOk) { setError('Add at least one enabled alert channel (webhook or email) before running a check.'); return; }
-            if (!ruleOk) { setError('Add at least one alert rule with a threshold value > 0 before running a check.'); return; }
+            if (!channelOk) { setError('Add at least one enabled alert channel (webhook or email) before running a check.'); return false; }
+            if (!ruleOk) { setError('Add at least one alert rule with a threshold value > 0 before running a check.'); return false; }
         }
         setSaving(true);
         setError(null);
@@ -311,8 +335,10 @@ export function Extensions() {
                 setSaveSuccess({ title: 'Configuration Saved', subtitle: label ?? 'Extension settings updated.' });
             }
             setTimeout(() => setSaveSuccess(null), 3500);
+            return true;
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Failed to save config');
+            return false;
         } finally {
             setSaving(false);
         }
@@ -413,7 +439,8 @@ export function Extensions() {
     // Readiness checks for sending notifications
     const hasChannel = webhooksList.some(w => w.enabled !== false && w.url) || config.email_enabled === true;
     const hasValidRule = thresholdsList.some(t => Number(t.threshold_value) > 0);
-    const readyToNotify = hasChannel && hasValidRule;
+    const notificationsOn = config.enabled !== false;
+    const readyToNotify = hasChannel && hasValidRule && notificationsOn;
 
     return (
         <div className={`page-container extensions-page ${selected === 'notification' ? 'notif-alerts-fullwidth' : ''}`}>
@@ -435,7 +462,7 @@ export function Extensions() {
 
             <div className={`page-content extensions-content ${selected === 'notification' ? 'notif-alerts-page' : ''}`}>
                 {loading && <div className="extensions-loading">Loading extensions…</div>}
-                {error && <div className="error">{error}</div>}
+                {error && !drawerOpen && <div className="error">{error}</div>}
                 {saveSuccess && (
                     <div className="ext-toast" role="alert" aria-live="polite">
                         <div className="ext-toast-icon-wrap"><FiCheckCircle className="ext-toast-icon" /></div>
@@ -453,7 +480,7 @@ export function Extensions() {
                     </div>
                 )}
 
-                {!loading && !error && ext && (
+                {!loading && ext && (
                     <div className="extensions-detail feature-card extensions-detail-card">
                         {hasConfigEndpoint ? (
                                                 <>
@@ -473,6 +500,7 @@ export function Extensions() {
                                                                 <span className={`na-readiness-chip ${hasChannel ? 'ok' : 'missing'}`}>{hasChannel ? <FiCheckCircle size={14} /> : <FiX size={14} />} Alert channel</span>
                                                                 <span className={`na-readiness-chip ${hasValidRule ? 'ok' : 'missing'}`}>{hasValidRule ? <FiCheckCircle size={14} /> : <FiX size={14} />} Alert rule</span>
                                                                 {readyToNotify && <span className="na-readiness-chip ok na-readiness-ready"><FiCheckCircle size={14} /> Ready to notify</span>}
+                                                                {!notificationsOn && <span className="na-readiness-chip paused">Paused</span>}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -497,13 +525,13 @@ export function Extensions() {
                                                                             </div>
                                                                             <div className="na-chan-info">
                                                                                 <span className="na-chan-name">{chanName}</span>
-                                                                                <span className="na-chan-type">{w.type} · webhook</span>
+                                                                                <span className="na-chan-type">Webhook</span>
                                                                             </div>
                                                                             <span className={`na-chan-badge ${enabled ? 'na-chan-badge-on' : 'na-chan-badge-off'}`}>{enabled ? 'Active' : 'Inactive'}</span>
                                                                         </div>
                                                                         {w.url && (
                                                                             <div className="na-chan-url-row">
-                                                                                <span className="na-chan-url" title={w.url}>{w.url}</span>
+                                                                                <span className="na-chan-url" title="Hidden. Use copy to get the full URL.">{maskWebhook(w.url)}</span>
                                                                                 <button type="button" className="na-chan-copy" onClick={() => navigator.clipboard.writeText(w.url)} title="Copy URL"><FiCopy size={11} /></button>
                                                                             </div>
                                                                         )}
@@ -528,6 +556,9 @@ export function Extensions() {
                                                                             <span className="na-chan-type">SMTP · {String(config.smtp_host || '—')}</span>
                                                                         </div>
                                                                         <span className="na-chan-badge na-chan-badge-on">Active</span>
+                                                                    </div>
+                                                                    <div className="na-chan-url-row">
+                                                                        <span className="na-chan-url" title={emailToList.join(', ')}>{emailToList.length ? emailToList.join(', ') : 'No recipients'}</span>
                                                                     </div>
                                                                     <div className="na-chan-footer" style={{ justifyContent: 'flex-end' }}>
                                                                         <div className="na-chan-actions">
@@ -596,7 +627,7 @@ export function Extensions() {
                                                                     <tr key={row.id}>
                                                                         <td>{({ dns_latency: 'DNS latency', rtt: 'RTT', node_system: 'Node CPU/mem %', sched_latency: 'Sched latency', disk_io: 'Disk I/O', tcp_metrics: 'TCP', service_health: 'Svc health', nat_metadata: 'NAT', packet_distribution: 'Packets' } as Record<string, string>)[row.metric_type] || row.metric_type}</td>
                                                                         <td>{row.level || '—'}</td>
-                                                                        <td><span className="na-threshold-highlight">{row.threshold_value ?? '—'} {({'dns_latency':'µs','rtt':'µs','node_system':'%','sched_latency':'µs','disk_io':'bytes'} as Record<string,string>)[row.metric_type] || ''}</span></td>
+                                                                        <td><span className="na-threshold-highlight">{formatThreshold(row.metric_type, row.threshold_value)}</span></td>
                                                                         <td>{row.node_name || 'all'}</td>
                                                                         <td>{row.pod_name || 'all'}</td>
                                                                         <td>
@@ -641,6 +672,8 @@ export function Extensions() {
                     </div>
                     <button className="icon-button" aria-label="Close drawer" onClick={() => { setDrawerOpen(false); setEditingThresholdIndex(null); setEditingWebhookId(null); setNewWebhookUrl(''); }}><FiX /></button>
                 </div>
+
+                {error && drawerOpen && <div className="error na-drawer-error" role="alert">{error}</div>}
 
                 {/* Rule form */}
                 {(drawerMode === 'add-rule' || drawerMode === 'edit-rule') && (
@@ -812,7 +845,7 @@ export function Extensions() {
                         <p className="na-email-hint" style={{ margin: '0.25rem 0 0' }}>Gmail requires an App Password when 2-factor authentication is enabled.</p>
 
                         <div className="drawer-footer">
-                            <button type="button" className="btn btn-primary" onClick={() => handleSaveConfig(undefined, 'Email SMTP settings saved.')} disabled={saving}><FiSave /> {saving ? 'Saving…' : 'Save'}</button>
+                            <button type="button" className="btn btn-primary" onClick={async () => { if (await handleSaveConfig(undefined, 'Email SMTP settings saved.')) setDrawerOpen(false); }} disabled={saving}><FiSave /> {saving ? 'Saving…' : 'Save'}</button>
                             <button type="button" className="btn btn-muted" onClick={() => { setDrawerOpen(false); setEditingEmail(false); }}>Cancel</button>
                         </div>
                     </div>
